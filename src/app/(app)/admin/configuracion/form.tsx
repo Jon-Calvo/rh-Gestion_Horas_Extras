@@ -31,6 +31,8 @@ export function ConfiguracionForm({ general, apariencia }: { general: R | null; 
         sesion_horas_maximas: g.sesion_horas_maximas === "" || g.sesion_horas_maximas == null ? null : Number(g.sesion_horas_maximas),
         sesion_cerrar_al_cerrar_navegador: g.sesion_cerrar_al_cerrar_navegador !== false,
       } : {}),
+      // Migración 0008.
+      ...("empleados_fuera_alcance" in g ? { empleados_fuera_alcance: !!g.empleados_fuera_alcance } : {}),
     }).eq("id", 1);
     if (e1) { setOcupado(false); toast("error", mensajeError(e1)); return; }
     const { error: e2 } = await sb.from("configuracion_apariencia").update({
@@ -70,6 +72,9 @@ export function ConfiguracionForm({ general, apariencia }: { general: R | null; 
             <label className="flex items-start gap-2 text-sm sm:pt-6"><input type="checkbox" className="mt-1" checked={g.sesion_cerrar_al_cerrar_navegador !== false} onChange={(e) => setG({ ...g, sesion_cerrar_al_cerrar_navegador: e.target.checked })} /> <span>Cerrar la sesión al cerrar el navegador<span className="block text-xs text-muted">Si el navegador restaura las pestañas al abrirse, puede mantener la sesión hasta que venza la duración máxima.</span></span></label>
           </div>
         ) : <p className="text-sm text-muted">La duración de sesión se habilita al aplicar la migración 0006 en Supabase.</p>}
+        {"empleados_fuera_alcance" in g ? (
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={!!g.empleados_fuera_alcance} onChange={(e) => setG({ ...g, empleados_fuera_alcance: e.target.checked })} /> <span>Permitir agregar empleados de cualquier área, sector o proceso a una solicitud<span className="block text-xs text-muted">Apagado: cada usuario solo puede agregar empleados que puede ver según su alcance. Encendido: cualquier usuario que pueda modificar la solicitud puede agregar a cualquier empleado activo. Quien aprueba sigue siendo el de la solicitud.</span></span></label>
+        ) : <p className="text-sm text-muted">La opción de empleados fuera de alcance se habilita al aplicar la migración 0008 en Supabase.</p>}
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!g.emails_activos} onChange={(e) => setG({ ...g, emails_activos: e.target.checked })} /> Emails activos</label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!g.control_ingreso_permite_eliminar} onChange={(e) => setG({ ...g, control_ingreso_permite_eliminar: e.target.checked })} /> Permitir quitar un control de ingreso ya registrado (además requiere el permiso individual)</label>
       </section>

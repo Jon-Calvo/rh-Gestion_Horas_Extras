@@ -14,11 +14,17 @@ export function EmployeePicker({ bandas, excluir, onElegir, ocupado, etiquetaBot
   useEffect(() => {
     const t = setTimeout(async () => {
       setCargando(true); setError(null);
-      let qb = createClient().from("vista_empleados_resumen").select("*").eq("estado", "ACTIVO").order("nombre_completo").limit(25);
-      const txt = q.trim().replace(/[%,()]/g, " ");
-      if (txt) qb = qb.or(`legajo.ilike.%${txt}%,nombre_completo.ilike.%${txt}%`);
-      const { data, error } = await qb;
-      if (error) setError(error.message);
+      const sb = createClient();
+      // Un solo campo: busca en legajo, nombre, área, sector y proceso (todas las palabras deben coincidir). Migración 0008.
+      let res = await sb.rpc("rpc_buscar_empleados", { p_texto: q.trim() || null, p_limite: 50 });
+      if (res.error && /rpc_buscar_empleados|schema cache|PGRST202/i.test(`${res.error.message} ${res.error.code ?? ""}`)) {
+        // Sin la migración 0008: búsqueda anterior por legajo o nombre dentro del alcance.
+        let qb = sb.from("vista_empleados_resumen").select("*").eq("estado", "ACTIVO").order("nombre_completo").limit(50);
+        const txt = q.trim().replace(/[%,()]/g, " ");
+        if (txt) qb = qb.or(`legajo.ilike.%${txt}%,nombre_completo.ilike.%${txt}%`);
+        res = await qb as never;
+      }
+      const { data, error } = res as { data: unknown; error: { message: string } | null };
       setFilas(((data ?? []) as EmpleadoResumen[]).filter((e) => !excluir.includes(e.id)));
       setCargando(false);
     }, 250);
@@ -27,7 +33,8 @@ export function EmployeePicker({ bandas, excluir, onElegir, ocupado, etiquetaBot
 
   return (
     <div>
-      <input className="input" autoFocus type="search" placeholder="Buscar por legajo o nombre…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar empleado" />
+      <input className="input" autoFocus type="search" placeholder="Buscar por legajo, nombre, área, sector o proceso…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar empleado" />
+      <p className="text-xs text-muted mt-1">Podés combinar palabras, por ejemplo «empaque turno» o «1234 logística». Se muestran hasta 50 resultados: escribí más para acotar.</p>
       <div className="mt-3 border rounded-xl divide-y max-h-80 overflow-y-auto">
         {cargando && <div className="p-4 text-sm text-muted flex gap-2"><span className="spinner" /> Buscando…</div>}
         {!cargando && error && <div className="p-4 text-sm" style={{ color: "var(--danger)" }}>{error}</div>}

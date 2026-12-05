@@ -11,7 +11,7 @@ export function RankingVista({ empleados, bandas, historico, rectificaciones, no
 }) {
   const [tab, setTab] = useState<"vigente" | "historico" | "rect">("vigente");
   const [q, setQ] = useState("");
-  const filas = useMemo(() => empleados.filter((e) => !q || `${e.nombre_completo} ${e.legajo} ${e.area_nombre ?? ""}`.toLowerCase().includes(q.toLowerCase())), [empleados, q]);
+  const filas = useMemo(() => empleados.filter((e) => !q || `${e.nombre_completo} ${e.legajo} ${e.area_nombre ?? ""} ${e.sector_nombre ?? ""} ${e.proceso_nombre ?? ""}`.toLowerCase().includes(q.toLowerCase())), [empleados, q]);
   const max = Math.max(1, ...empleados.map((e) => Number(e.ranking_horas)));
   const tabs = [{ k: "vigente" as const, t: "Ranking vigente" }, ...(esAdmin ? [{ k: "historico" as const, t: "Histórico de períodos" }, { k: "rect" as const, t: "Rectificaciones" }] : [])];
 
@@ -27,9 +27,9 @@ export function RankingVista({ empleados, bandas, historico, rectificaciones, no
         </div>
         <input className="input sm:max-w-xs mb-4" type="search" placeholder="Buscar empleado…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar" />
         {filas.length === 0 ? <Vacio titulo="Sin empleados" /> : (
-          <div className="card overflow-hidden"><div className="overflow-x-auto"><table className="tbl"><thead><tr><th>#</th><th>Empleado</th><th>Área</th><th style={{ minWidth: 220 }}>Horas (según solicitud)</th><th className="text-right">Ranking real</th></tr></thead>
+          <div className="card overflow-hidden"><div className="overflow-x-auto"><table className="tbl"><thead><tr><th>#</th><th>Empleado</th><th>Área</th><th>Sector</th><th>Proceso</th><th style={{ minWidth: 220 }}>Horas (según solicitud)</th><th className="text-right">Ranking real</th></tr></thead>
             <tbody>{filas.slice(0, 500).map((e, i) => { const b = bandaPara(e.ranking_horas, bandas, "solicitud"); const br = bandaPara(e.ranking_horas_real, bandas, "real");
-              return (<tr key={e.id}><td className="text-muted">{i + 1}</td><td>{e.nombre_completo}<div className="text-xs text-muted">{e.legajo}</div></td><td>{e.area_nombre ?? "—"}</td>
+              return (<tr key={e.id}><td className="text-muted">{i + 1}</td><td>{e.nombre_completo}<div className="text-xs text-muted">{e.legajo}</div></td><td>{e.area_nombre ?? "—"}</td><td>{e.sector_nombre ?? "—"}</td><td>{e.proceso_nombre ?? "—"}</td>
                 <td><div className="flex items-center gap-2"><div className="h-2 rounded-full flex-1" style={{ background: "var(--surface-2)" }}><div className="h-2 rounded-full" style={{ width: `${(Number(e.ranking_horas) / max) * 100}%`, background: b?.color ?? "var(--primary)" }} /></div><span className="w-16 text-right font-medium">{fmtHoras(e.ranking_horas)}</span></div></td>
                 <td className="text-right">{e.ranking_horas_real === null ? "—" : <span style={{ color: br?.color }}>{fmtHoras(e.ranking_horas_real)}</span>}</td></tr>); })}</tbody></table></div></div>)}
       </>}

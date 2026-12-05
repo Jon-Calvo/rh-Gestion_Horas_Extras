@@ -21,6 +21,12 @@ Ingreso · Panel · Solicitudes (lista, nueva, detalle con aprobación por emple
 - **Segundo logo y segundo nombre** (Configuración → Apariencia): el encabezado del menú conserva logo 1, nombre 1 y el texto gris; el logo 2 y el nombre 2 van al pie del menú y en la pantalla de ingreso. El **texto gris** (antes fijo «Horas extras») es editable. Requieren las migraciones `0003` (logo 2 y nombre 2) y `0004` (texto gris); sin ellas la pantalla funciona igual y avisa que falta.
 - **Contadores en el menú**: «Aprobaciones» (solicitudes en aprobación dentro de tu alcance) y «Control de ingreso» (aprobadas pendientes de control) muestran un número rojo. Se actualizan al navegar, al volver a la pestaña y cada 60 s (`/api/pendientes`).
 
+## Novedades (octava tanda) — requiere la migración 0008
+
+- **Empleados fuera de alcance**: nuevo interruptor en Configuración («Permitir agregar empleados de cualquier área, sector o proceso»). Apagado por defecto. La base también lo controla, no solo la pantalla.
+- **Buscador de empleados** al agregar: un solo campo que filtra por legajo, nombre, área, sector y proceso (varias palabras se combinan). Trae hasta 50 resultados desde el servidor.
+- **Ranking**: columnas Sector y Proceso junto a Área.
+
 ## Novedades (séptima tanda) — requiere la migración 0007
 
 - **N° identificador entero e inmutable** en Áreas, Sectores, Procesos, Motivos, Tipos de categoría, Configuración IB, Usuarios y Criterios horarios. Se asigna por orden de creación, no cambia al renombrar y no se reutiliza. Se ve en la columna «N°» de Catálogos.
