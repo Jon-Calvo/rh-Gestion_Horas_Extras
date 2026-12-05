@@ -76,7 +76,7 @@ export interface AuditoriaNegocio {
 }
 export interface UsuarioPermisos {
   usuario_id: string; visibilidad_nivel: Nivel; aprobacion_nivel: Nivel; modificacion_nivel: Nivel; reapertura_nivel: Nivel;
-  control_ingreso: boolean; puede_ver_importes: boolean; puede_eliminar_cancelar: boolean; puede_importar: boolean;
+  control_ingreso: boolean; puede_ver_importes: boolean; puede_eliminar_cancelar: boolean; puede_importar: boolean; jornadas_ver?: boolean; jornadas_marcar?: boolean;
   puede_exportar: boolean; puede_quitar_control_ingreso: boolean;
 }
 
@@ -95,3 +95,24 @@ export const ROL_LABEL: Record<string, string> = {
 };
 export const DIAS_SEMANA = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"] as const;
 export const DIAS_CORTO = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"] as const;
+
+// ---- Jornadas (migración 0009) ----
+export interface TurnoDia { turno_id: string; dia: number; hora_inicio: string | null; hora_fin: string | null }
+export interface Turno { id: string; numero: number; codigo: string; nombre: string; activo: boolean }
+export interface JornadaResumen {
+  empleado_id: string; legajo: string; nombre_completo: string; area_nombre: string | null; sector_nombre: string | null; proceso_nombre: string | null;
+  horas_jornada: number | null; turno_actual: string | null; total_filas: number;
+  dias_planificados: number; dias_sin_fichadas: number; dias_con_fichadas: number; planificado_min: number;
+  min_en_turno: number; min_extendido: number; min_sin_jornada: number; min_extra_marcado: number;
+  min_tarde: number; dias_tarde: number; dias_sin_jornada: number; incompletas: number;
+}
+export interface JornadaPar { e: string; s: string | null }
+export interface JornadaDia {
+  empleado_id: string; fecha: string; turno_id: string | null; turno_codigo: string | null; origen: "EXCEPCION_EMPLEADO" | "EXCEPCION_SECTOR" | "ASIGNACION" | "NINGUNO";
+  inicio: string | null; fin: string | null; planificado_min: number | null; marca: "TURNO_ADELANTADO" | "EXTRA" | null; observacion: string | null;
+  pares: JornadaPar[]; incompletas: number; min_en_turno: number; min_extendido: number; min_sin_jornada: number; min_extra_marcado: number; min_tarde: number;
+}
+export interface ImportacionFichadas {
+  id: string; archivo: string; periodo_desde: string; periodo_hasta: string; eventos_total: number; eventos_nuevos: number; eventos_actuales: number;
+  usuario_nombre: string | null; created_at: string; conciliaciones_periodo: number;
+}

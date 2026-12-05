@@ -28,6 +28,8 @@ const BOOLS: { k: keyof UsuarioPermisos; t: string; d: string }[] = [
   { k: "puede_ver_importes", t: "Ver importes", d: "Valores en dinero de las solicitudes." },
   { k: "puede_eliminar_cancelar", t: "Eliminar y cancelar", d: "Eliminar borradores y cancelar solicitudes." },
   { k: "puede_importar", t: "Gestionar empleados / importar", d: "Alta, edición e importación de empleados." },
+  { k: "jornadas_ver", t: "Ver Jornadas", d: "Panel de horas por jornada, turnos y fichadas de los empleados de su alcance de visibilidad." },
+  { k: "jornadas_marcar", t: "Gestionar Jornadas", d: "Además: asignar turnos y excepciones, marcar «adelantó el turno» o «es extra» y borrar importaciones de fichadas." },
   { k: "puede_exportar", t: "Exportar", d: "Descargar listados." },
 ];
 

@@ -21,6 +21,16 @@ Ingreso · Panel · Solicitudes (lista, nueva, detalle con aprobación por emple
 - **Segundo logo y segundo nombre** (Configuración → Apariencia): el encabezado del menú conserva logo 1, nombre 1 y el texto gris; el logo 2 y el nombre 2 van al pie del menú y en la pantalla de ingreso. El **texto gris** (antes fijo «Horas extras») es editable. Requieren las migraciones `0003` (logo 2 y nombre 2) y `0004` (texto gris); sin ellas la pantalla funciona igual y avisa que falta.
 - **Contadores en el menú**: «Aprobaciones» (solicitudes en aprobación dentro de tu alcance) y «Control de ingreso» (aprobadas pendientes de control) muestran un número rojo. Se actualizan al navegar, al volver a la pestaña y cada 60 s (`/api/pendientes`).
 
+## Novedades (novena tanda) — requiere la migración 0009
+
+- **Módulo Jornadas** (menú «Personal»): panel por empleado con filtros de semana / mes / año y área / sector / proceso / texto. Muestra horas fichadas frente al turno: dentro del turno, fuera del turno, llegada tarde, sin jornada definida y extras marcados. El cálculo diario está en la base (`fn_jornada_dias`); la pantalla solo dibuja.
+- **Turnos**: catálogo de semanas tipo con inicio y fin por día (distintos horarios por día, días libres, turnos que cruzan la medianoche). Solo administradores los editan.
+- **Asignación**: turno base a empleados, a un sector o a un proceso desde una fecha; excepciones por fechas (adelantos de turno del sector, rotaciones puntuales); horas de jornada en lote.
+- **Marcas del conciliador**: «Adelantó el turno» (con horario real) y «Es extra» para un día. Solo cambian el panel; no tocan solicitudes ni ranking.
+- **Importaciones de fichadas**: listado de archivos cargados y borrado de uno subido por error (pide escribir el nombre del archivo).
+- **Excel de Empleados**: columnas nuevas `horas_jornada` y `turno` (código del catálogo).
+- **Permisos nuevos** en Usuarios: «Ver Jornadas» y «Gestionar Jornadas». Respetan el alcance de visibilidad existente (no hay un tipo de alcance nuevo).
+
 ## Novedades (octava tanda) — requiere la migración 0008
 
 - **Empleados fuera de alcance**: nuevo interruptor en Configuración («Permitir agregar empleados de cualquier área, sector o proceso»). Apagado por defecto. La base también lo controla, no solo la pantalla.
@@ -81,5 +91,6 @@ npm run dev
 
 ## Qué se verificó y qué no
 - Verificado: `tsc` sin errores y `next build` exitoso; capturas de Estadísticas (claro PC / oscuro celular, datos simulados), lógica de KPIs y lectura de Excel/CSV con pruebas propias; capturas de ingreso, control de ingreso (filtros y ventana de registro), aprobaciones (IB y color) y edición de bandas, renderizadas con datos simulados; el armado del CSV probado con datos simulados.
+- Módulo Jornadas: la lógica de base se probó en PostgreSQL 16 local (74 pruebas) y la geometría de las barras con pruebas unitarias; las pantallas nuevas compilan pero **no se renderizaron con datos**.
 - **No verificado**: funcionamiento contra tu Supabase real (login, RPC, RLS, importación, alta de usuarios), ni el resto de las pantallas renderizadas con datos. Hacé una pasada con usuarios de prueba (admin, aprobador, control de ingreso, sin permisos, inactivo) antes de usarlo en producción.
 - Los tipos de `src/lib/types.ts` están escritos a mano según el esquema; si cambia el esquema, actualizarlos.

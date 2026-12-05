@@ -1,0 +1,165 @@
+import type { JornadaDia } from "@/lib/types";
+
+export type ModoPeriodo = "semana" | "mes" | "anio";
+
+const UTC = (s: string) => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); };
+const fmtD = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+export const sumarDias = (s: string, n: number) => fmtD(UTC(s) + n * 86400000);
+
+/** Minutos → "9:30". */
+export function fmtMin(min: number | null | undefined): string {
+  if (min === null || min === undefined) return "—";
+  const m = Math.round(Math.abs(min));
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+}
+
+/** Rango del período que contiene a `ref` (YYYY-MM-DD): semana lunes–domingo, mes o año completo. */
+export function rangoPeriodo(modo: ModoPeriodo, ref: string): { desde: string; hasta: string } {
+  if (modo === "anio") return { desde: `${ref.slice(0, 4)}-01-01`, hasta: `${ref.slice(0, 4)}-12-31` };
+  if (modo === "mes") {
+    const [y, m] = ref.split("-").map(Number);
+    return { desde: `${ref.slice(0, 7)}-01`, hasta: fmtD(Date.UTC(y, m, 0)) };
+  }
+  const dow = (new Date(UTC(ref)).getUTCDay() + 6) % 7; // 0 = lunes
+  const desde = sumarDias(ref, -dow);
+  return { desde, hasta: sumarDias(desde, 6) };
+}
+
+/** Mueve la fecha de referencia un período hacia adelante/atrás. */
+export function moverPeriodo(modo: ModoPeriodo, ref: string, delta: number): string {
+  if (modo === "semana") return sumarDias(ref, 7 * delta);
+  const [y, m, d] = ref.split("-").map(Number);
+  if (modo === "anio") return `${String(y + delta).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(Math.min(d, 28)).padStart(2, "0")}`;
+  const t = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, "0")}-${String(Math.min(d, 28)).padStart(2, "0")}`;
+}
+
+export function etiquetaPeriodo(modo: ModoPeriodo, ref: string): string {
+  const { desde, hasta } = rangoPeriodo(modo, ref);
+  const f = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
+  if (modo === "anio") return `Año ${desde.slice(0, 4)}`;
+  if (modo === "mes") return new Intl.DateTimeFormat("es-AR", { timeZone: "UTC", month: "long", year: "numeric" }).format(new Date(UTC(desde)));
+  return `Semana del ${f(desde)} al ${f(hasta)}`;
+}
+
+/** Meses (YYYY-MM-01) de un año, para el detalle diario en la vista anual. */
+export const mesesDelAnio = (anio: string) => Array.from({ length: 12 }, (_, i) => `${anio}-${String(i + 1).padStart(2, "0")}-01`);
+
+export const DIAS_CORTO = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+export const diaSemana = (fecha: string) => DIAS_CORTO[(new Date(UTC(fecha)).getUTCDay() + 6) % 7];
+
+/** Minutos transcurridos desde las 00:00 locales de `fecha` hasta el instante `iso`, en la zona `tz` (puede superar 1440 si cruza la medianoche). */
+export function minutosDelDia(iso: string, fecha: string, tz: string): number {
+  const p = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(iso));
+  const g = (t: string) => Number(p.find((x) => x.type === t)!.value);
+  return Math.round((Date.UTC(g("year"), g("month") - 1, g("day"), g("hour"), g("minute")) - UTC(fecha)) / 60000);
+}
+
+export type TipoSeg = "turno" | "extendido" | "sinJornada" | "extra";
+export interface Seg { a: number; b: number; tipo: TipoSeg }
+export interface GeometriaDia { plan: { a: number; b: number } | null; segs: Seg[]; tarde: { a: number; b: number } | null; pins: number[] }
+
+/**
+ * Geometría para dibujar la barra de un día (minutos desde las 00:00 locales). Es solo presentación:
+ * los totales (en turno / extendido / tarde…) los calcula la base de datos (fn_jornada_dias).
+ */
+export function geometriaDia(d: JornadaDia, tz: string): GeometriaDia {
+  const plan = d.inicio && d.fin ? { a: minutosDelDia(d.inicio, d.fecha, tz), b: minutosDelDia(d.fin, d.fecha, tz) } : null;
+  const segs: Seg[] = [];
+  const pins: number[] = [];
+  let cupo = d.min_en_turno; // día sin turno pero con horas de jornada: las primeras horas cuentan «en turno»
+  for (const p of d.pares) {
+    const a = minutosDelDia(p.e, d.fecha, tz);
+    pins.push(a);
+    if (!p.s) continue;
+    const b = minutosDelDia(p.s, d.fecha, tz);
+    pins.push(b);
+    if (d.marca === "EXTRA") { segs.push({ a, b, tipo: "extra" }); continue; }
+    if (plan) {
+      const i0 = Math.max(a, plan.a), i1 = Math.min(b, plan.b);
+      if (a < plan.a) segs.push({ a, b: Math.min(b, plan.a), tipo: "extendido" });
+      if (i1 > i0) segs.push({ a: i0, b: i1, tipo: "turno" });
+      if (b > plan.b) segs.push({ a: Math.max(a, plan.b), b, tipo: "extendido" });
+    } else if (d.origen === "NINGUNO" && (d.min_en_turno > 0 || d.min_extendido > 0)) {
+      const dentro = Math.min(b - a, cupo); cupo -= dentro;
+      if (dentro > 0) segs.push({ a, b: a + dentro, tipo: "turno" });
+      if (b - a - dentro > 0) segs.push({ a: a + dentro, b, tipo: "extendido" });
+    } else segs.push({ a, b, tipo: "sinJornada" });
+  }
+  const prim = d.pares.length ? minutosDelDia(d.pares[0].e, d.fecha, tz) : null;
+  return { plan, segs, tarde: plan && d.min_tarde > 0 && prim !== null ? { a: plan.a, b: prim } : null, pins };
+}
+
+/** Minutos por tipo de una geometría (para comprobar contra los totales de la base). */
+export function minutosPorTipo(g: GeometriaDia): Record<TipoSeg, number> {
+  const r: Record<TipoSeg, number> = { turno: 0, extendido: 0, sinJornada: 0, extra: 0 };
+  for (const s of g.segs) r[s.tipo] += s.b - s.a;
+  return r;
+}
+
+/** Eje horario [desde, hasta] en horas enteras que contiene todos los días mostrados (mínimo 12 h). */
+export function ejeHorario(geos: GeometriaDia[]): { desde: number; hasta: number } {
+  let lo = 6 * 60, hi = 20 * 60;
+  for (const g of geos) {
+    const v = [...(g.plan ? [g.plan.a, g.plan.b] : []), ...g.segs.flatMap((s) => [s.a, s.b]), ...g.pins];
+    for (const x of v) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+  }
+  let desde = Math.max(0, Math.floor(lo / 60) - 1), hasta = Math.min(36, Math.ceil(hi / 60) + 1);
+  if (hasta - desde < 12) hasta = Math.min(36, desde + 12);
+  return { desde, hasta };
+}
+
+/** Horario local "HH:mm" de un instante. */
+export function horaLocal(iso: string, tz: string): string {
+  return new Intl.DateTimeFormat("es-AR", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+}
+
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export interface EstadoJornadas { modo: ModoPeriodo; fecha: string; area: string | null; sector: string | null; proceso: string | null; q: string; pag: number }
+
+/** Lee y valida los parámetros de la URL del panel (todo lo desconocido vuelve al valor por defecto). */
+export function leerEstado(sp: Record<string, string | undefined>, hoy: string): EstadoJornadas {
+  const modo: ModoPeriodo = sp.modo === "mes" || sp.modo === "anio" ? sp.modo : "semana";
+  const fecha = sp.fecha && /^\d{4}-\d{2}-\d{2}$/.test(sp.fecha) && !Number.isNaN(Date.parse(sp.fecha)) ? sp.fecha : hoy;
+  const id = (v?: string) => (v && UUID_RE.test(v) ? v.toLowerCase() : null);
+  const pag = Number(sp.pag);
+  return { modo, fecha, area: id(sp.area), sector: id(sp.sector), proceso: id(sp.proceso), q: (sp.q ?? "").trim().slice(0, 80), pag: Number.isInteger(pag) && pag >= 1 && pag <= 1000 ? pag : 1 };
+}
+
+/** URL del panel con el estado dado; omite los valores por defecto. */
+export function urlJornadas(e: EstadoJornadas, hoy: string): string {
+  const p = new URLSearchParams();
+  if (e.modo !== "semana") p.set("modo", e.modo);
+  if (e.fecha !== hoy) p.set("fecha", e.fecha);
+  if (e.area) p.set("area", e.area);
+  if (e.sector) p.set("sector", e.sector);
+  if (e.proceso) p.set("proceso", e.proceso);
+  if (e.q) p.set("q", e.q);
+  if (e.pag > 1) p.set("pag", String(e.pag));
+  const s = p.toString();
+  return s ? `/jornadas?${s}` : "/jornadas";
+}
+
+/** Fecha de hoy (YYYY-MM-DD) en la zona dada. */
+export function hoyEn(tz: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+}
+
+/** Resumen legible de la semana de un turno: agrupa días consecutivos con el mismo horario. «Dom libre» si no trabaja. */
+export function resumenHorario(dias: { dia: number; hora_inicio: string | null; hora_fin: string | null }[]): string {
+  const porDia = new Map(dias.map((d) => [d.dia, d]));
+  const txt = (n: number) => { const d = porDia.get(n); return d && d.hora_inicio && d.hora_fin ? `${d.hora_inicio.slice(0, 5)}–${d.hora_fin.slice(0, 5)}` : "libre"; };
+  const grupos: { a: number; b: number; t: string }[] = [];
+  for (let n = 1; n <= 7; n++) {
+    const t = txt(n), g = grupos[grupos.length - 1];
+    if (g && g.t === t) g.b = n; else grupos.push({ a: n, b: n, t });
+  }
+  return grupos.map((g) => `${g.a === g.b ? DIAS_CORTO[g.a - 1] : `${DIAS_CORTO[g.a - 1]}–${DIAS_CORTO[g.b - 1]}`} ${g.t}`).join(" · ");
+}
+
+/** Minutos de un horario HH:mm–HH:mm (si el fin es menor o igual que el inicio, cruza la medianoche). */
+export function minutosHorario(ini: string, fin: string): number {
+  const m = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
+  const d = m(fin) - m(ini);
+  return d > 0 ? d : d + 1440;
+}

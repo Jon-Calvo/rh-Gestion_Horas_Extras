@@ -21,6 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ...(puedeAprobar ? [{ href: "/aprobaciones", label: "Aprobaciones", icon: "check", grupo: "Operación", badge: "aprobaciones" as const }] : []),
     ...(f.puedeControlIngreso ? [{ href: "/control-ingreso", label: "Control de ingreso", icon: "door", grupo: "Operación", badge: "control" as const }] : []),
     ...(f.puedeControlIngreso ? [{ href: "/conciliacion", label: "Conciliación", icon: "shield", grupo: "Operación" }] : []),
+    ...(f.puedeVerJornadas ? [{ href: "/jornadas", label: "Jornadas", icon: "clock", grupo: "Personal" }] : []),
     { href: "/estadisticas", label: "Estadísticas", icon: "chart", grupo: "Operación" },
     { href: "/empleados", label: "Empleados", icon: "users", grupo: "Personal" },
     { href: "/ranking", label: "Ranking", icon: "trophy", grupo: "Personal" },
