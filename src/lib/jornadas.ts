@@ -115,22 +115,47 @@ export function horaLocal(iso: string, tz: string): string {
 }
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export interface EstadoJornadas { modo: ModoPeriodo; fecha: string; area: string | null; sector: string | null; proceso: string | null; q: string; pag: number }
+export type VistaJornadas = "periodo" | "dia";
+export type FiltroDia = "todos" | "ausentes" | "sobrepasan" | "no_cumplen" | "tarde";
+export type TipoPago = "JORNAL" | "MENSUAL";
+export const FILTROS_DIA: FiltroDia[] = ["todos", "ausentes", "sobrepasan", "no_cumplen", "tarde"];
+export interface EstadoJornadas {
+  vista: VistaJornadas; modo: ModoPeriodo; fecha: string; dia: string; filtro: FiltroDia; tipo: TipoPago | null;
+  area: string | null; sector: string | null; proceso: string | null; q: string; pag: number;
+}
 
-/** Lee y valida los parámetros de la URL del panel (todo lo desconocido vuelve al valor por defecto). */
+const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
+const fechaValida = (v?: string) => !!v && FECHA_RE.test(v) && !Number.isNaN(Date.parse(v)) && new Date(Date.parse(v)).toISOString().slice(0, 10) === v;
+
+/** Lee y valida los parámetros de la URL del panel (todo lo desconocido vuelve al valor por defecto). El día por defecto es ayer. */
 export function leerEstado(sp: Record<string, string | undefined>, hoy: string): EstadoJornadas {
   const modo: ModoPeriodo = sp.modo === "mes" || sp.modo === "anio" ? sp.modo : "semana";
-  const fecha = sp.fecha && /^\d{4}-\d{2}-\d{2}$/.test(sp.fecha) && !Number.isNaN(Date.parse(sp.fecha)) ? sp.fecha : hoy;
+  const fecha = fechaValida(sp.fecha) ? sp.fecha! : hoy;
+  const ayer = sumarDias(hoy, -1);
+  const dia = fechaValida(sp.dia) && sp.dia! <= hoy ? sp.dia! : ayer;
   const id = (v?: string) => (v && UUID_RE.test(v) ? v.toLowerCase() : null);
   const pag = Number(sp.pag);
-  return { modo, fecha, area: id(sp.area), sector: id(sp.sector), proceso: id(sp.proceso), q: (sp.q ?? "").trim().slice(0, 80), pag: Number.isInteger(pag) && pag >= 1 && pag <= 1000 ? pag : 1 };
+  const filtro = FILTROS_DIA.find((f) => f === sp.filtro) ?? "todos";
+  const t = (sp.tipo ?? "").toUpperCase();
+  return {
+    vista: sp.vista === "dia" ? "dia" : "periodo", modo, fecha, dia, filtro, tipo: t === "JORNAL" || t === "MENSUAL" ? t : null,
+    area: id(sp.area), sector: id(sp.sector), proceso: id(sp.proceso), q: (sp.q ?? "").trim().slice(0, 80),
+    pag: Number.isInteger(pag) && pag >= 1 && pag <= 1000 ? pag : 1,
+  };
 }
 
 /** URL del panel con el estado dado; omite los valores por defecto. */
 export function urlJornadas(e: EstadoJornadas, hoy: string): string {
   const p = new URLSearchParams();
-  if (e.modo !== "semana") p.set("modo", e.modo);
-  if (e.fecha !== hoy) p.set("fecha", e.fecha);
+  if (e.vista === "dia") {
+    p.set("vista", "dia");
+    if (e.dia !== sumarDias(hoy, -1)) p.set("dia", e.dia);
+    if (e.filtro !== "todos") p.set("filtro", e.filtro);
+  } else {
+    if (e.modo !== "semana") p.set("modo", e.modo);
+    if (e.fecha !== hoy) p.set("fecha", e.fecha);
+  }
+  if (e.tipo) p.set("tipo", e.tipo.toLowerCase());
   if (e.area) p.set("area", e.area);
   if (e.sector) p.set("sector", e.sector);
   if (e.proceso) p.set("proceso", e.proceso);
@@ -163,3 +188,22 @@ export function minutosHorario(ini: string, fin: string): number {
   const d = m(fin) - m(ini);
   return d > 0 ? d : d + 1440;
 }
+
+export const ROTULO_FILTRO: Record<FiltroDia, string> = { todos: "Todos", ausentes: "Ausentes", sobrepasan: "Sobrepasan la jornada", no_cumplen: "No cumplen la jornada", tarde: "Ingresaron tarde" };
+export const ROTULO_TIPO: Record<string, string> = { JORNAL: "Jornal", MENSUAL: "Mensual" };
+export const FILTRO_RPC: Record<FiltroDia, string> = { todos: "TODOS", ausentes: "AUSENTES", sobrepasan: "SOBREPASAN", no_cumplen: "NO_CUMPLEN", tarde: "TARDE" };
+
+/** Estado principal de una fila del día para mostrar/exportar (una persona puede tener varios: tarde + sobrepasa). */
+export function estadosDia(f: { ausente: boolean; tarde: boolean; sobrepasa: boolean; no_cumple: boolean; incompletas: number; referencia_min: number | null }): string[] {
+  const r: string[] = [];
+  if (f.ausente) r.push("Ausente");
+  if (f.tarde) r.push("Ingresó tarde");
+  if (f.sobrepasa) r.push("Sobrepasa la jornada");
+  if (f.no_cumple) r.push("No cumple la jornada");
+  if (f.incompletas > 0) r.push("Sin salida");
+  if (r.length === 0) r.push(f.referencia_min === null ? "Sin referencia" : "Cumple");
+  return r;
+}
+
+/** Minutos → horas decimales con 2 decimales (para analizar en Excel). */
+export const aHoras = (min: number | null | undefined): number | null => (min === null || min === undefined ? null : Math.round((min / 60) * 100) / 100);

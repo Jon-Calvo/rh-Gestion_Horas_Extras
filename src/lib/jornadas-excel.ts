@@ -1,0 +1,62 @@
+import { aHoras, estadosDia, horaLocal, ROTULO_FILTRO, ROTULO_TIPO, type EstadoJornadas } from "@/lib/jornadas";
+import type { JornadaDiaFila, JornadaResumen } from "@/lib/types";
+
+type Celda = string | number | null;
+const f = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+
+export const ENCABEZADO_DIA = ["Legajo", "Empleado", "Área", "Sector", "Proceso", "Tipo", "Turno", "Horario previsto", "Primera entrada", "Última salida", "Trabajado (h)", "Referencia (h)", "Diferencia (h)", "Fuera de turno (h)", "Llegada tarde (min)", "Estado"];
+export const ENCABEZADO_PERIODO = ["Legajo", "Empleado", "Área", "Sector", "Proceso", "Tipo", "Turno actual", "Horas de jornada", "Días planificados", "Días sin fichadas", "Días con fichadas", "Planificado (h)", "En turno (h)", "Fuera de turno (h)", "Sin jornada (h)", "Extra marcado (h)", "Días llegó tarde", "Llegada tarde (min)", "Días fuera de jornada", "Fichadas incompletas"];
+
+/** Filas del Excel de un día. Las horas van como número decimal (7,5 = 7 h 30 min) para poder sumar y filtrar. */
+export function filasExcelDia(filas: JornadaDiaFila[], zona: string): Celda[][] {
+  return filas.map((r) => [
+    r.legajo, r.nombre_completo, r.area_nombre, r.sector_nombre, r.proceso_nombre, r.tipo_pago ? ROTULO_TIPO[r.tipo_pago] : "Sin definir",
+    r.turno_codigo, r.inicio && r.fin ? `${horaLocal(r.inicio, zona)}–${horaLocal(r.fin, zona)}` : null,
+    r.primera_entrada ? horaLocal(r.primera_entrada, zona) : null, r.ultima_salida ? horaLocal(r.ultima_salida, zona) : null,
+    aHoras(r.trabajado_min), aHoras(r.referencia_min), r.referencia_min === null ? null : aHoras(r.trabajado_min - r.referencia_min),
+    aHoras(r.min_extendido), r.min_tarde, estadosDia(r).join(" + "),
+  ]);
+}
+
+export function filasExcelPeriodo(filas: JornadaResumen[]): Celda[][] {
+  return filas.map((r) => [
+    r.legajo, r.nombre_completo, r.area_nombre, r.sector_nombre, r.proceso_nombre, r.tipo_pago ? ROTULO_TIPO[r.tipo_pago] : "Sin definir",
+    r.turno_actual, r.horas_jornada, r.dias_planificados, r.dias_sin_fichadas, r.dias_con_fichadas, aHoras(r.planificado_min), aHoras(r.min_en_turno),
+    aHoras(r.min_extendido), aHoras(r.min_sin_jornada), aHoras(r.min_extra_marcado), r.dias_tarde, r.min_tarde, r.dias_sin_jornada, r.incompletas,
+  ]);
+}
+
+/** Hoja «Criterios»: qué filtros se aplicaron y cómo se calculó, para que el archivo se entienda solo. */
+export function hojaCriterios(e: EstadoJornadas, desde: string, hasta: string, nombres: { area?: string; sector?: string; proceso?: string }, tolerancia?: number | null): Celda[][] {
+  const r: Celda[][] = [["Criterio", "Valor"]];
+  if (e.vista === "dia") { r.push(["Fecha", f(e.dia)], ["Lista", ROTULO_FILTRO[e.filtro]]); } else { r.push(["Período", `${f(desde)} al ${f(hasta)}`]); }
+  r.push(["Tipo de empleado", e.tipo ? ROTULO_TIPO[e.tipo] : "Jornal y mensual"], ["Área", nombres.area ?? "Todas"], ["Sector", nombres.sector ?? "Todos"], ["Proceso", nombres.proceso ?? "Todos"], ["Búsqueda", e.q || null]);
+  if (e.vista === "dia") {
+    r.push([null, null], ["Ausente", "Tiene turno con horario ese día y no fichó, y el día no está marcado como extra."],
+      ["Referencia", "Con turno: el menor entre el horario del turno y las horas de jornada del empleado. Sin turno: sus horas de jornada. Sin ninguna de las dos no se evalúa."],
+      ["Sobrepasa / no cumple", `Trabajó más que la referencia + tolerancia, o menos que la referencia - tolerancia${tolerancia != null ? ` (tolerancia configurada: ${tolerancia} min)` : ""}. Trabajado = tiempo fichado dentro y fuera del turno.`],
+      ["Ingresó tarde", "La primera entrada supera el inicio del turno en más que la tolerancia configurada."]);
+  }
+  r.push([null, null], ["Generado", new Date().toLocaleString("es-AR")], ["Nota", "Las horas están en decimal (7,5 = 7 h 30 min). Los feriados no se tienen en cuenta."]);
+  return r;
+}
+
+type Hoja = { nombre: string; filas: Celda[][]; anchos?: number[] };
+
+/** Arma el libro (hojas con ancho de columna). Separado de la descarga para poder probarlo. */
+export async function armarLibro(hojas: Hoja[]) {
+  const X = await import("@e965/xlsx");
+  const wb = X.utils.book_new();
+  for (const h of hojas) {
+    const ws = X.utils.aoa_to_sheet(h.filas);
+    ws["!cols"] = (h.anchos ?? h.filas[0].map((_, i) => Math.min(40, Math.max(10, ...h.filas.slice(0, 200).map((r) => String(r[i] ?? "").length)) + 2))).map((w) => ({ wch: w }));
+    X.utils.book_append_sheet(wb, ws, h.nombre.slice(0, 31));
+  }
+  return { X, wb };
+}
+
+/** Arma y descarga un .xlsx en el navegador. */
+export async function descargarXlsx(nombreArchivo: string, hojas: Hoja[]): Promise<void> {
+  const { X, wb } = await armarLibro(hojas);
+  X.writeFile(wb, nombreArchivo);
+}

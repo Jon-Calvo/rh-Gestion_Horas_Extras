@@ -104,8 +104,15 @@ export interface JornadaResumen {
   horas_jornada: number | null; turno_actual: string | null; total_filas: number;
   dias_planificados: number; dias_sin_fichadas: number; dias_con_fichadas: number; planificado_min: number;
   min_en_turno: number; min_extendido: number; min_sin_jornada: number; min_extra_marcado: number;
-  min_tarde: number; dias_tarde: number; dias_sin_jornada: number; incompletas: number;
+  min_tarde: number; dias_tarde: number; dias_sin_jornada: number; incompletas: number; tipo_pago: "JORNAL" | "MENSUAL" | null;
 }
+export interface JornadaDiaFila {
+  empleado_id: string; legajo: string; nombre_completo: string; area_nombre: string | null; sector_nombre: string | null; proceso_nombre: string | null;
+  tipo_pago: "JORNAL" | "MENSUAL" | null; turno_codigo: string | null; inicio: string | null; fin: string | null; planificado_min: number | null;
+  referencia_min: number | null; trabajado_min: number; min_extendido: number; min_tarde: number; primera_entrada: string | null; ultima_salida: string | null;
+  incompletas: number; marca: "TURNO_ADELANTADO" | "EXTRA" | null; ausente: boolean; tarde: boolean; sobrepasa: boolean; no_cumple: boolean; total_filas: number;
+}
+export interface JornadaDiaConteos { con_actividad: number; ausentes: number; sobrepasan: number; no_cumplen: number; tarde: number }
 export interface JornadaPar { e: string; s: string | null }
 export interface JornadaDia {
   empleado_id: string; fecha: string; turno_id: string | null; turno_codigo: string | null; origen: "EXCEPCION_EMPLEADO" | "EXCEPCION_SECTOR" | "ASIGNACION" | "NINGUNO";

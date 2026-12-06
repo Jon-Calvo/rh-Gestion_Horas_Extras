@@ -6,14 +6,14 @@ import { createClient } from "@/lib/supabase/client";
 import { mensajeError } from "@/lib/errors";
 import { useRpc } from "@/lib/use-accion";
 import { diaSemana, ejeHorario, fmtMin, geometriaDia, horaLocal, mesesDelAnio, rangoPeriodo, type ModoPeriodo } from "@/lib/jornadas";
-import type { JornadaDia, JornadaResumen } from "@/lib/types";
+import type { JornadaDia } from "@/lib/types";
 import { BarraDia, EjeHoras, Leyenda } from "./barra";
 
 const fmtDia = (f: string) => `${diaSemana(f)} ${f.slice(8, 10)}/${f.slice(5, 7)}`;
 const hm = (min: number) => `${String(Math.floor(((min % 1440) + 1440) % 1440 / 60)).padStart(2, "0")}:${String(((min % 60) + 60) % 60).padStart(2, "0")}`;
 
 export function DetalleEmpleado({ empleado, desde, hasta, modo, zona, puedeMarcar, onCerrar }: {
-  empleado: JornadaResumen; desde: string; hasta: string; modo: ModoPeriodo; zona: string; puedeMarcar: boolean; onCerrar: () => void;
+  empleado: { empleado_id: string; nombre_completo: string; legajo: string }; desde: string; hasta: string; modo: ModoPeriodo; zona: string; puedeMarcar: boolean; onCerrar: () => void;
 }) {
   // En la vista anual el detalle diario se pide de a un mes (la base limita a 93 días por consulta).
   const meses = useMemo(() => mesesDelAnio(desde.slice(0, 4)), [desde]);

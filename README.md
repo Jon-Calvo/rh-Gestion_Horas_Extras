@@ -21,6 +21,13 @@ Ingreso · Panel · Solicitudes (lista, nueva, detalle con aprobación por emple
 - **Segundo logo y segundo nombre** (Configuración → Apariencia): el encabezado del menú conserva logo 1, nombre 1 y el texto gris; el logo 2 y el nombre 2 van al pie del menú y en la pantalla de ingreso. El **texto gris** (antes fijo «Horas extras») es editable. Requieren las migraciones `0003` (logo 2 y nombre 2) y `0004` (texto gris); sin ellas la pantalla funciona igual y avisa que falta.
 - **Contadores en el menú**: «Aprobaciones» (solicitudes en aprobación dentro de tu alcance) y «Control de ingreso» (aprobadas pendientes de control) muestran un número rojo. Se actualizan al navegar, al volver a la pestaña y cada 60 s (`/api/pendientes`).
 
+## Novedades (décima tanda) — requiere la migración 0010
+
+- **Jornadas → «Por día»**: elegís una fecha (por defecto ayer) y ves listas con cantidades: **Ausentes**, **Sobrepasan la jornada**, **No cumplen la jornada** e **Ingresaron tarde**. Desde cada fila se abre el detalle y, con permiso, se puede marcar «adelantó el turno» o «extra».
+- **Filtro Jornal / Mensual** en las dos vistas (por día y por período).
+- **Exportar a Excel** (quien tiene el permiso de exportar): baja todas las filas del filtro actual, no solo la página en pantalla, con una hoja «Criterios» que explica los filtros y las reglas. Horas en decimal para poder sumar y filtrar.
+- Reglas del día (también en la pantalla): ausente = tiene turno ese día y no fichó; referencia = el menor entre el horario del turno y las horas de jornada del empleado (sin turno, sus horas de jornada); sobrepasa / no cumple se miden con la tolerancia de fichadas; los feriados no se consideran.
+
 ## Novedades (novena tanda) — requiere la migración 0009
 
 - **Módulo Jornadas** (menú «Personal»): panel por empleado con filtros de semana / mes / año y área / sector / proceso / texto. Muestra horas fichadas frente al turno: dentro del turno, fuera del turno, llegada tarde, sin jornada definida y extras marcados. El cálculo diario está en la base (`fn_jornada_dias`); la pantalla solo dibuja.
@@ -92,5 +99,6 @@ npm run dev
 ## Qué se verificó y qué no
 - Verificado: `tsc` sin errores y `next build` exitoso; capturas de Estadísticas (claro PC / oscuro celular, datos simulados), lógica de KPIs y lectura de Excel/CSV con pruebas propias; capturas de ingreso, control de ingreso (filtros y ventana de registro), aprobaciones (IB y color) y edición de bandas, renderizadas con datos simulados; el armado del CSV probado con datos simulados.
 - Módulo Jornadas: la lógica de base se probó en PostgreSQL 16 local (74 pruebas) y la geometría de las barras con pruebas unitarias; las pantallas nuevas compilan pero **no se renderizaron con datos**.
+- Filtros por día y Excel: la lógica de base se probó en PostgreSQL 16 local (38 pruebas) y el .xlsx se generó y volvió a leer en pruebas; las pantallas compilan pero **no se renderizaron con datos** ni se probó la descarga en un navegador.
 - **No verificado**: funcionamiento contra tu Supabase real (login, RPC, RLS, importación, alta de usuarios), ni el resto de las pantallas renderizadas con datos. Hacé una pasada con usuarios de prueba (admin, aprobador, control de ingreso, sin permisos, inactivo) antes de usarlo en producción.
 - Los tipos de `src/lib/types.ts` están escritos a mano según el esquema; si cambia el esquema, actualizarlos.

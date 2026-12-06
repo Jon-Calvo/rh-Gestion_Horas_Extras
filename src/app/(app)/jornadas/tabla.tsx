@@ -18,13 +18,14 @@ export function TablaPanel({ filas, total, porPagina, estado, hoy, desde, hasta,
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="tbl">
-            <thead><tr><th>Legajo</th><th>Empleado</th><th>Área / Sector / Proceso</th><th>Turno</th><th className="text-right">Planificado</th><th className="text-right">En turno</th><th className="text-right">Fuera de turno</th><th className="text-right">Sin jornada / extra</th><th className="min-w-28">Distribución</th><th>Avisos</th><th /></tr></thead>
+            <thead><tr><th>Legajo</th><th>Empleado</th><th>Área / Sector / Proceso</th><th>Tipo</th><th>Turno</th><th className="text-right">Planificado</th><th className="text-right">En turno</th><th className="text-right">Fuera de turno</th><th className="text-right">Sin jornada / extra</th><th className="min-w-28">Distribución</th><th>Avisos</th><th /></tr></thead>
             <tbody>
               {filas.map((f) => (
                 <tr key={f.empleado_id}>
                   <td className="whitespace-nowrap">{f.legajo}</td>
                   <td className="font-medium">{f.nombre_completo}</td>
                   <td className="text-xs text-muted">{[f.area_nombre, f.sector_nombre, f.proceso_nombre].filter(Boolean).join(" / ") || "—"}</td>
+                  <td className="text-xs">{f.tipo_pago ? (f.tipo_pago === "JORNAL" ? "Jornal" : "Mensual") : <span className="text-muted">Sin definir</span>}</td>
                   <td>{f.turno_actual ?? (f.horas_jornada ? <span className="text-muted text-xs">{f.horas_jornada} h</span> : <span className="text-muted">—</span>)}</td>
                   <td className="text-right tabular-nums">{fmtMin(f.planificado_min)}</td>
                   <td className="text-right tabular-nums">{fmtMin(f.min_en_turno)}</td>
