@@ -116,11 +116,11 @@ export function horaLocal(iso: string, tz: string): string {
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type VistaJornadas = "periodo" | "dia";
-export type FiltroDia = "todos" | "ausentes" | "sobrepasan" | "no_cumplen" | "tarde";
+export type FiltroDia = "ausentes" | "tarde" | "sobrepasan" | "no_cumplen" | "sin_salida" | "sin_entrada" | "incompletas" | "fuera_jornada" | "extra" | "adelanto" | "manual";
 export type TipoPago = "JORNAL" | "MENSUAL";
-export const FILTROS_DIA: FiltroDia[] = ["todos", "ausentes", "sobrepasan", "no_cumplen", "tarde"];
+export const FILTROS_DIA: FiltroDia[] = ["ausentes", "tarde", "sobrepasan", "no_cumplen", "sin_salida", "sin_entrada", "incompletas", "fuera_jornada", "extra", "adelanto", "manual"];
 export interface EstadoJornadas {
-  vista: VistaJornadas; modo: ModoPeriodo; fecha: string; dia: string; filtro: FiltroDia; tipo: TipoPago | null;
+  vista: VistaJornadas; modo: ModoPeriodo; fecha: string; dia: string; filtros: FiltroDia[]; todos: boolean; tipo: TipoPago | null;
   area: string | null; sector: string | null; proceso: string | null; q: string; pag: number;
 }
 
@@ -135,10 +135,10 @@ export function leerEstado(sp: Record<string, string | undefined>, hoy: string):
   const dia = fechaValida(sp.dia) && sp.dia! <= hoy ? sp.dia! : ayer;
   const id = (v?: string) => (v && UUID_RE.test(v) ? v.toLowerCase() : null);
   const pag = Number(sp.pag);
-  const filtro = FILTROS_DIA.find((f) => f === sp.filtro) ?? "todos";
+  const filtros = FILTROS_DIA.filter((f) => (sp.filtro ?? "").toLowerCase().split(",").includes(f));
   const t = (sp.tipo ?? "").toUpperCase();
   return {
-    vista: sp.vista === "dia" ? "dia" : "periodo", modo, fecha, dia, filtro, tipo: t === "JORNAL" || t === "MENSUAL" ? t : null,
+    vista: sp.vista === "dia" ? "dia" : "periodo", modo, fecha, dia, filtros, todos: sp.todos === "1" && filtros.length > 1, tipo: t === "JORNAL" || t === "MENSUAL" ? t : null,
     area: id(sp.area), sector: id(sp.sector), proceso: id(sp.proceso), q: (sp.q ?? "").trim().slice(0, 80),
     pag: Number.isInteger(pag) && pag >= 1 && pag <= 1000 ? pag : 1,
   };
@@ -150,7 +150,8 @@ export function urlJornadas(e: EstadoJornadas, hoy: string): string {
   if (e.vista === "dia") {
     p.set("vista", "dia");
     if (e.dia !== sumarDias(hoy, -1)) p.set("dia", e.dia);
-    if (e.filtro !== "todos") p.set("filtro", e.filtro);
+    if (e.filtros.length) p.set("filtro", e.filtros.join(","));
+    if (e.todos && e.filtros.length > 1) p.set("todos", "1");
   } else {
     if (e.modo !== "semana") p.set("modo", e.modo);
     if (e.fecha !== hoy) p.set("fecha", e.fecha);
@@ -189,21 +190,41 @@ export function minutosHorario(ini: string, fin: string): number {
   return d > 0 ? d : d + 1440;
 }
 
-export const ROTULO_FILTRO: Record<FiltroDia, string> = { todos: "Todos", ausentes: "Ausentes", sobrepasan: "Sobrepasan la jornada", no_cumplen: "No cumplen la jornada", tarde: "Ingresaron tarde" };
+export const ROTULO_FILTRO: Record<FiltroDia, string> = {
+  ausentes: "Ausentes", tarde: "Ingresaron tarde", sobrepasan: "Sobrepasan la jornada", no_cumplen: "No cumplen la jornada", sin_salida: "Sin salida", sin_entrada: "Sin entrada",
+  incompletas: "Incompletas (sin entrada o sin salida)", fuera_jornada: "Fuera de jornada", extra: "Día extra", adelanto: "Turno adelantado", manual: "Con fichada manual",
+};
 export const ROTULO_TIPO: Record<string, string> = { JORNAL: "Jornal", MENSUAL: "Mensual" };
-export const FILTRO_RPC: Record<FiltroDia, string> = { todos: "TODOS", ausentes: "AUSENTES", sobrepasan: "SOBREPASAN", no_cumplen: "NO_CUMPLEN", tarde: "TARDE" };
+/** Fichas del RPC: vacío = todos los que tuvieron actividad ese día. */
+export const tokensRpc = (f: FiltroDia[]): string[] | null => (f.length ? f.map((x) => x.toUpperCase()) : null);
+export const rotuloFiltros = (f: FiltroDia[], todos: boolean): string => (f.length ? f.map((x) => ROTULO_FILTRO[x]).join(todos ? " y " : " o ") : "Todos los que tuvieron actividad");
 
 /** Estado principal de una fila del día para mostrar/exportar (una persona puede tener varios: tarde + sobrepasa). */
-export function estadosDia(f: { ausente: boolean; tarde: boolean; sobrepasa: boolean; no_cumple: boolean; incompletas: number; referencia_min: number | null }): string[] {
+export function estadosDia(f: { ausente: boolean; tarde: boolean; sobrepasa: boolean; no_cumple: boolean; incompletas: number; referencia_min: number | null; sin_salida?: boolean; sin_entrada?: boolean; fuera_jornada?: boolean; manual?: boolean }): string[] {
   const r: string[] = [];
   if (f.ausente) r.push("Ausente");
   if (f.tarde) r.push("Ingresó tarde");
   if (f.sobrepasa) r.push("Sobrepasa la jornada");
   if (f.no_cumple) r.push("No cumple la jornada");
-  if (f.incompletas > 0) r.push("Sin salida");
+  if (f.sin_salida ?? f.incompletas > 0) r.push("Sin salida");
+  if (f.sin_entrada) r.push("Sin entrada");
+  if (f.fuera_jornada) r.push("Fuera de jornada");
   if (r.length === 0) r.push(f.referencia_min === null ? "Sin referencia" : "Cumple");
+  if (f.manual) r.push("Fichada manual");
   return r;
 }
 
 /** Minutos → horas decimales con 2 decimales (para analizar en Excel). */
 export const aHoras = (min: number | null | undefined): number | null => (min === null || min === undefined ? null : Math.round((min / 60) * 100) / 100);
+
+/** Instante (ISO) de una fecha y hora «de pared» en la zona dada; `diaMas` suma días (p. ej. una salida de turno noche). */
+export function aInstante(fecha: string, hora: string, tz: string, diaMas = 0): string {
+  const [y, mo, d] = sumarDias(fecha, diaMas).split("-").map(Number);
+  const [h, mi] = hora.split(":").map(Number);
+  const pared = Date.UTC(y, mo - 1, d, h, mi);
+  const partes = (t: number) => Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(t)).map((p) => [p.type, Number(p.value)]));
+  const off = (t: number) => { const p = partes(t); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - t; };
+  let t = pared - off(pared);
+  t = pared - off(t);
+  return new Date(t).toISOString();
+}

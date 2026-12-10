@@ -102,3 +102,10 @@ npm run dev
 - Filtros por día y Excel: la lógica de base se probó en PostgreSQL 16 local (38 pruebas) y el .xlsx se generó y volvió a leer en pruebas; las pantallas compilan pero **no se renderizaron con datos** ni se probó la descarga en un navegador.
 - **No verificado**: funcionamiento contra tu Supabase real (login, RPC, RLS, importación, alta de usuarios), ni el resto de las pantallas renderizadas con datos. Hacé una pasada con usuarios de prueba (admin, aprobador, control de ingreso, sin permisos, inactivo) antes de usarlo en producción.
 - Los tipos de `src/lib/types.ts` están escritos a mano según el esquema; si cambia el esquema, actualizarlos.
+
+## Undécima tanda
+- Exportar catálogos (admin, Excel con una hoja por catálogo) y planilla de empleados (mismas columnas que la plantilla de importación; requiere permiso de exportar).
+- Solicitudes nuevas: «Motivos» muestra solo el motivo.
+- Jornadas: filtros múltiples en la lista del día; fichada manual («Se presentó», «Marcar presentes», completar entrada/salida, quitar); excepciones por fecha con multiselección (empleados, sectores, procesos); «Asignar turno base» también filtra por proceso.
+- Estadísticas: filtros de área, sector, proceso y solicitante con selección múltiple (se aplican al cerrar el desplegable).
+- Requiere la migración 0011 (ver `INSTRUCCIONES_MIGRACION_0011.md`).

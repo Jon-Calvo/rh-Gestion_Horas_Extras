@@ -30,11 +30,36 @@ const DEFS: Def[] = [
   { id: "bandas_ranking", titulo: "Bandas de ranking", orden: "ranking_inferior", cols: [{ k: "descripcion", t: "Descripción", tipo: "text", req: true, lista: true }, { k: "ranking_inferior", t: "Ranking desde", tipo: "number", req: true, lista: true }, { k: "ranking_superior", t: "Ranking hasta", tipo: "number", lista: true }, { k: "color", t: "Color", tipo: "color", req: true, def: "#64748B", lista: true }, { k: "aplica_a_solicitud", t: "Aplica a solicitud", tipo: "bool", def: true, lista: true }, { k: "aplica_a_real", t: "Aplica a real", tipo: "bool", def: false, lista: true }, { k: "bloqueo_seleccion", t: "Selección", tipo: "select", opciones: ["PERMITIDO", "ADVERTENCIA", "BLOQUEADO"], def: "PERMITIDO", lista: true }, { k: "activo", t: "Activo", tipo: "bool", def: true, lista: true }] },
 ];
 
+/** Una hoja por catálogo; las referencias (área, sector, criterio…) salen con su nombre, no con el id. */
+function hojasCatalogos(datos: Record<string, Fila[]>) {
+  const txt = (c: Col, v: unknown): string | number | null => {
+    if (v === null || v === undefined || v === "") return null;
+    if (c.tipo === "bool") return v ? "Sí" : "No";
+    if (c.tipo === "ref") { const f = (datos[c.ref!] ?? []).find((x) => x.id === v); return f ? String(f[c.refLabel!]) : null; }
+    if (c.tipo === "date") return String(v).split("-").reverse().join("/");
+    if (c.tipo === "time") return String(v).slice(0, 5);
+    if (c.tipo === "dia") return `${DIAS_CORTO[Number(v) - 1] ?? v}`;
+    if (c.tipo === "entero" || c.tipo === "number") return Number(v);
+    return String(v);
+  };
+  return DEFS.map((d) => {
+    const cols = d.cols;
+    const filas = [...(datos[d.id] ?? [])].sort((a, b) => String(a[d.orden] ?? "").localeCompare(String(b[d.orden] ?? ""), "es", { numeric: true }));
+    return { nombre: d.titulo, filas: [cols.map((c) => c.t), ...filas.map((f) => cols.map((c) => txt(c, f[c.k])))] };
+  });
+}
+
 export function CatalogosAdmin({ datos }: { datos: Record<string, Fila[]> }) {
   const [tab, setTab] = useState(DEFS[0].id);
+  const [exportando, setExportando] = useState(false);
   const def = DEFS.find((d) => d.id === tab)!;
+  const exportar = async () => {
+    setExportando(true);
+    try { const { descargarXlsx } = await import("@/lib/jornadas-excel"); await descargarXlsx(`catalogos_${new Date().toISOString().slice(0, 10)}.xlsx`, hojasCatalogos(datos)); } finally { setExportando(false); }
+  };
   return (
     <>
+      <div className="flex justify-end mb-2"><button className="btn btn-secondary btn-sm" onClick={exportar} disabled={exportando}>{exportando ? "Exportando…" : "Exportar catálogos a Excel"}</button></div>
       <div className="flex gap-1 overflow-x-auto mb-4 pb-1" role="tablist">{DEFS.map((d) => (
         <button key={d.id} role="tab" aria-selected={tab === d.id} onClick={() => setTab(d.id)} className={`btn btn-sm whitespace-nowrap ${tab === d.id ? "btn-primary" : "btn-ghost"}`}>{d.titulo}</button>))}</div>
       <Tabla key={def.id} def={def} filas={datos[def.id] ?? []} datos={datos} />

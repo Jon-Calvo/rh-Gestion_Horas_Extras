@@ -110,14 +110,17 @@ export interface JornadaDiaFila {
   empleado_id: string; legajo: string; nombre_completo: string; area_nombre: string | null; sector_nombre: string | null; proceso_nombre: string | null;
   tipo_pago: "JORNAL" | "MENSUAL" | null; turno_codigo: string | null; inicio: string | null; fin: string | null; planificado_min: number | null;
   referencia_min: number | null; trabajado_min: number; min_extendido: number; min_tarde: number; primera_entrada: string | null; ultima_salida: string | null;
-  incompletas: number; marca: "TURNO_ADELANTADO" | "EXTRA" | null; ausente: boolean; tarde: boolean; sobrepasa: boolean; no_cumple: boolean; total_filas: number;
+  incompletas: number; marca: "TURNO_ADELANTADO" | "EXTRA" | null; ausente: boolean; tarde: boolean; sobrepasa: boolean; no_cumple: boolean; sin_salida: boolean; sin_entrada: boolean; fuera_jornada: boolean; manual: boolean; etiquetas: string[]; total_filas: number;
 }
-export interface JornadaDiaConteos { con_actividad: number; ausentes: number; sobrepasan: number; no_cumplen: number; tarde: number }
-export interface JornadaPar { e: string; s: string | null }
+export interface JornadaDiaConteos {
+  con_actividad: number; ausentes: number; tarde: number; sobrepasan: number; no_cumplen: number; sin_salida: number; sin_entrada: number;
+  incompletas: number; fuera_jornada: number; extra: number; adelanto: number; manual: number;
+}
+export interface JornadaPar { e: string; s: string | null; em?: boolean; sm?: boolean }
 export interface JornadaDia {
-  empleado_id: string; fecha: string; turno_id: string | null; turno_codigo: string | null; origen: "EXCEPCION_EMPLEADO" | "EXCEPCION_SECTOR" | "ASIGNACION" | "NINGUNO";
+  empleado_id: string; fecha: string; turno_id: string | null; turno_codigo: string | null; origen: "EXCEPCION_EMPLEADO" | "EXCEPCION_PROCESO" | "EXCEPCION_SECTOR" | "ASIGNACION" | "NINGUNO";
   inicio: string | null; fin: string | null; planificado_min: number | null; marca: "TURNO_ADELANTADO" | "EXTRA" | null; observacion: string | null;
-  pares: JornadaPar[]; incompletas: number; min_en_turno: number; min_extendido: number; min_sin_jornada: number; min_extra_marcado: number; min_tarde: number;
+  pares: JornadaPar[]; incompletas: number; min_en_turno: number; min_extendido: number; min_sin_jornada: number; min_extra_marcado: number; min_tarde: number; sin_entrada?: number; manuales?: number;
 }
 export interface ImportacionFichadas {
   id: string; archivo: string; periodo_desde: string; periodo_hasta: string; eventos_total: number; eventos_nuevos: number; eventos_actuales: number;

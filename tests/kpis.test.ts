@@ -75,10 +75,11 @@ t("año: actual suma el año; previo = año anterior; 2024 queda afuera", ka.act
 t("año: la serie ubica cada mes", ka.serie[1].horasAprob === 10 && ka.serie[10].horasAprob === 5);
 t("año: tops usan todo el año", ka.topSectorHoras.length === 2);
 t("periodoAnterior / enPeriodo", periodoAnterior("2026") === "2025" && periodoAnterior("2026-01") === "2025-12" && enPeriodo("2026-05", "2026") && !enPeriodo("2025-05", "2026") && enPeriodo("2026-05", "2026-05") && !enPeriodo("2026-05", "2026-06"));
-const fs = filtrarSolicitudes(fa as any, { area: "A2", sector: null, proceso: null, solicitante: null });
+const fs = filtrarSolicitudes(fa as any, { area: ["A2"], sector: [], proceso: [], solicitante: [] });
 t("filtro por área de la solicitud", fs.length === 1 && fs[0].area_id === "A2");
-t("filtros combinados y solicitante", filtrarSolicitudes(fa as any, { area: "A1", sector: "S1", proceso: "P1", solicitante: "U1" }).length === 4 && filtrarSolicitudes(fa as any, { area: null, sector: null, proceso: null, solicitante: "U2" }).length === 1);
-t("sin filtros devuelve todo", filtrarSolicitudes(fa as any, { area: null, sector: null, proceso: null, solicitante: null }).length === 5);
+t("filtros combinados y solicitante", filtrarSolicitudes(fa as any, { area: ["A1"], sector: ["S1"], proceso: ["P1"], solicitante: ["U1"] }).length === 4 && filtrarSolicitudes(fa as any, { area: [], sector: [], proceso: [], solicitante: ["U2"] }).length === 1);
+t("multiselección: varias áreas, sectores y solicitantes (o)", filtrarSolicitudes(fa as any, { area: ["A1", "A2"], sector: [], proceso: [], solicitante: [] }).length === 5 && filtrarSolicitudes(fa as any, { area: [], sector: [], proceso: [], solicitante: ["U1", "U2"] }).length === 5 && filtrarSolicitudes(fa as any, { area: ["A2", "A1"], sector: ["S1"], proceso: [], solicitante: [] }).length === filtrarSolicitudes(fa as any, { area: [], sector: ["S1"], proceso: [], solicitante: [] }).length && filtrarSolicitudes(fa as any, { area: ["A2"], sector: ["S1"], proceso: [], solicitante: [] }).length === 0);
+t("sin filtros devuelve todo", filtrarSolicitudes(fa as any, { area: [], sector: [], proceso: [], solicitante: [] }).length === 5);
 const op = opcionesFiltros(fa as any);
 t("opciones únicas y ordenadas", op.areas.length === 2 && op.sectores.length === 2 && op.solicitantes.map((x) => x.nombre).join() === "Ana,Beto" && op.sectores.find((x) => x.id === "S2")!.area_id === "A2");
 console.log(fallos === 0 ? "TODOS OK" : `${fallos} FALLOS`); process.exit(fallos ? 1 : 0);

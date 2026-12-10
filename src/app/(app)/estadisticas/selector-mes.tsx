@@ -1,7 +1,8 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { sumarMeses, type OpcionesStats } from "@/lib/kpis";
-import { cambiarFiltro, urlStats, type EstadoStats } from "@/lib/stats-url";
+import { MultiFiltro } from "@/components/ui/multi-filtro";
+import { cambiarFiltro, CAMPOS, urlStats, type CampoStats, type EstadoStats } from "@/lib/stats-url";
 
 /** Período (mes o año completo) y tipo de empleado. */
 export function SelectorMes({ estado, actual, conTipo }: { estado: EstadoStats; actual: string; conTipo: boolean }) {
@@ -36,29 +37,23 @@ export function SelectorMes({ estado, actual, conTipo }: { estado: EstadoStats; 
   );
 }
 
-/** Área → Sector → Proceso (en cascada) y Solicitante. Selección única; «Todos» = sin filtro. */
+/** Área → Sector → Proceso (en cascada) y Solicitante. Selección múltiple; sin elegir = sin filtro. */
 export function SelectoresAlcance({ estado, actual, opciones }: { estado: EstadoStats; actual: string; opciones: OpcionesStats }) {
   const router = useRouter();
-  const cambiar = (c: "area" | "sector" | "proceso" | "solicitante", v: string) => router.push(urlStats(cambiarFiltro(estado, c, v || null), actual));
-  const sectores = opciones.sectores.filter((s) => !estado.area || s.area_id === estado.area);
-  const procesos = opciones.procesos.filter((p) => (!estado.sector || p.sector_id === estado.sector) && (!estado.area || opciones.sectores.find((s) => s.id === p.sector_id)?.area_id === estado.area));
-  const hay = !!(estado.area || estado.sector || estado.proceso || estado.solicitante);
-  const sel = (rotulo: string, valor: string | null, lista: { id: string; nombre: string }[], c: "area" | "sector" | "proceso" | "solicitante", todos: string) => (
-    <label className="block min-w-0"><span className="label">{rotulo}</span>
-      <select className="input" value={valor ?? ""} onChange={(e) => cambiar(c, e.target.value)}>
-        <option value="">{todos}</option>
-        {valor && !lista.some((x) => x.id === valor) && <option value={valor}>(sin solicitudes en el período)</option>}
-        {lista.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
-      </select></label>);
+  const cambiar = (c: CampoStats, v: string[]) => router.push(urlStats(cambiarFiltro(estado, c, v, opciones), actual));
+  const sectores = opciones.sectores.filter((s) => !estado.area.length || estado.area.includes(s.area_id));
+  const procesos = opciones.procesos.filter((p) => (!estado.sector.length || estado.sector.includes(p.sector_id)) && (!estado.area.length || estado.area.includes(opciones.sectores.find((s) => s.id === p.sector_id)?.area_id ?? "")));
+  const hay = CAMPOS.some((c) => estado[c].length > 0);
+  const nombreSector = (id: string) => opciones.sectores.find((s) => s.id === id)?.nombre;
   return (
     <div className="no-print card p-3 mb-4" role="group" aria-label="Filtros por área, sector, proceso y solicitante">
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        {sel("Área", estado.area, opciones.areas, "area", "Todas las áreas")}
-        {sel("Sector", estado.sector, sectores, "sector", "Todos los sectores")}
-        {sel("Proceso", estado.proceso, procesos, "proceso", "Todos los procesos")}
-        {sel("Solicitante", estado.solicitante, opciones.solicitantes, "solicitante", "Todos los solicitantes")}
+        <MultiFiltro etiqueta="Área" vacio="Todas las áreas" opciones={opciones.areas.map((x) => ({ id: x.id, label: x.nombre }))} seleccion={estado.area} onChange={(v) => cambiar("area", v)} />
+        <MultiFiltro etiqueta="Sector" vacio="Todos los sectores" opciones={sectores.map((x) => ({ id: x.id, label: x.nombre }))} seleccion={estado.sector} onChange={(v) => cambiar("sector", v)} />
+        <MultiFiltro etiqueta="Proceso" vacio="Todos los procesos" opciones={procesos.map((x) => ({ id: x.id, label: x.nombre, grupo: nombreSector(x.sector_id) }))} seleccion={estado.proceso} onChange={(v) => cambiar("proceso", v)} />
+        <MultiFiltro etiqueta="Solicitante" vacio="Todos los solicitantes" opciones={opciones.solicitantes.map((x) => ({ id: x.id, label: x.nombre }))} seleccion={estado.solicitante} onChange={(v) => cambiar("solicitante", v)} />
       </div>
-      {hay && <div className="mt-2 text-right"><button className="btn btn-ghost btn-sm" onClick={() => router.push(urlStats({ ...estado, area: null, sector: null, proceso: null, solicitante: null }, actual))}>Quitar filtros</button></div>}
+      {hay && <div className="mt-2 text-right"><button className="btn btn-ghost btn-sm" onClick={() => router.push(urlStats({ ...estado, area: [], sector: [], proceso: [], solicitante: [] }, actual))}>Quitar filtros</button></div>}
     </div>
   );
 }

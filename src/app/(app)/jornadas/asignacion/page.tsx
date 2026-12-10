@@ -26,6 +26,6 @@ export default async function Pagina() {
   const tCod = new Map(ts.map((t) => [t.id, t.codigo]));
   const hj = new Map(horas.map((x) => [x.id, x.horas_jornada]));
   const aT = new Map(asig.map((x) => [x.empleado_id, tCod.get(x.turno_id) ?? "?"]));
-  const empleados: EmpAsig[] = emps.map((e) => ({ id: e.id, legajo: e.legajo, nombre: e.nombre_completo, area_id: e.area_id, sector_id: e.sector_id, proceso_id: e.proceso_id, sector: e.sector_nombre, turno: aT.get(e.id) ?? null, horas: hj.get(e.id) ?? null }));
+  const empleados: EmpAsig[] = emps.map((e) => ({ id: e.id, legajo: e.legajo, nombre: e.nombre_completo, area_id: e.area_id, sector_id: e.sector_id, proceso_id: e.proceso_id, sector: e.sector_nombre, proceso: e.proceso_nombre, turno: aT.get(e.id) ?? null, horas: hj.get(e.id) ?? null }));
   return <Asignacion hoy={hoy} turnos={ts} empleados={empleados} sectores={cat.sectores} procesos={cat.procesos} excepciones={(exc.data ?? []) as Excepcion[]} />;
 }

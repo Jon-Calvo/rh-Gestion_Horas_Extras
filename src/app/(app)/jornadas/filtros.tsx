@@ -15,7 +15,7 @@ export function FiltrosPanel({ estado, hoy, areas, sectores, procesos }: { estad
     <div className="card p-4 space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="inline-flex rounded-lg overflow-hidden border" style={{ borderColor: "var(--border)" }} role="group" aria-label="Vista">
-          <button className={`btn btn-sm ${estado.vista === "periodo" ? "btn-primary" : "btn-ghost"}`} aria-pressed={estado.vista === "periodo"} onClick={() => ir({ vista: "periodo", filtro: "todos" })}>Por período</button>
+          <button className={`btn btn-sm ${estado.vista === "periodo" ? "btn-primary" : "btn-ghost"}`} aria-pressed={estado.vista === "periodo"} onClick={() => ir({ vista: "periodo", filtros: [], todos: false })}>Por período</button>
           <button className={`btn btn-sm ${estado.vista === "dia" ? "btn-primary" : "btn-ghost"}`} aria-pressed={estado.vista === "dia"} onClick={() => ir({ vista: "dia" })}>Por día</button>
         </div>
         <select className="input !w-44" aria-label="Tipo de empleado" value={estado.tipo ?? ""} onChange={(e) => ir({ tipo: (e.target.value || null) as EstadoJornadas["tipo"] })}>

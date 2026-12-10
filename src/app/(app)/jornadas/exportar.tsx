@@ -3,7 +3,7 @@ import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/ui/toast";
 import { mensajeError } from "@/lib/errors";
-import { FILTRO_RPC, type EstadoJornadas } from "@/lib/jornadas";
+import { tokensRpc, type EstadoJornadas } from "@/lib/jornadas";
 import { descargarXlsx, ENCABEZADO_DIA, ENCABEZADO_PERIODO, filasExcelDia, filasExcelPeriodo, hojaCriterios } from "@/lib/jornadas-excel";
 import type { JornadaDiaFila, JornadaResumen } from "@/lib/types";
 
@@ -22,13 +22,13 @@ export function BotonExcel({ estado, desde, hasta, zona, nombres, tolerancia }: 
       if (estado.vista === "dia") {
         const todas: JornadaDiaFila[] = [];
         for (let off = 0; off < 20000; off += 500) {
-          const { data, error } = await sb.rpc("rpc_jornadas_dia", { p_fecha: estado.dia, p_filtro: FILTRO_RPC[estado.filtro], ...comunes, p_limite: 500, p_offset: off });
+          const { data, error } = await sb.rpc("rpc_jornadas_dia", { p_fecha: estado.dia, p_filtros: tokensRpc(estado.filtros), p_modo: estado.todos ? "TODOS" : "CUALQUIERA", ...comunes, p_limite: 500, p_offset: off });
           if (error) throw error;
           const lote = (data ?? []) as JornadaDiaFila[]; todas.push(...lote);
           if (lote.length < 500) break;
         }
         hoja = { nombre: "Día", filas: [ENCABEZADO_DIA, ...filasExcelDia(todas, zona)] };
-        archivo = `jornadas_${estado.dia}_${estado.filtro}${estado.tipo ? `_${estado.tipo.toLowerCase()}` : ""}.xlsx`;
+        archivo = `jornadas_${estado.dia}${estado.filtros.length ? `_${estado.filtros.join("+")}` : ""}${estado.tipo ? `_${estado.tipo.toLowerCase()}` : ""}.xlsx`;
         if (todas.length === 0) { toast("info", "No hay filas para exportar con estos filtros."); return; }
       } else {
         const todas: JornadaResumen[] = [];

@@ -40,7 +40,7 @@ export function NuevaSolicitudForm({ cat, zona, diasMax, limites }: { cat: Catal
       {aviso && <p role="alert" className="text-sm text-danger">{aviso}</p>}
       <Campo etiqueta="Motivo" ayuda={m ? (m.requiere_aprobacion ? "Este motivo requiere aprobación." : "Este motivo no requiere aprobación: los empleados quedan aprobados al agregarlos.") : undefined}>
         <select className="input" required value={motivo} onChange={(e) => setMotivo(e.target.value)}>
-          <option value="">Seleccionar…</option>{cat.motivos.filter((x) => x.activo).map((x) => <option key={x.id} value={x.id}>{x.motivo} ({x.tipo === "PRODUCTIVO" ? "productivo" : "improductivo"})</option>)}
+          <option value="">Seleccionar…</option>{cat.motivos.filter((x) => x.activo).map((x) => <option key={x.id} value={x.id}>{x.motivo}</option>)}
         </select>
       </Campo>
       <Campo etiqueta="Observación (opcional)"><textarea className="input" rows={3} value={obs} onChange={(e) => setObs(e.target.value)} /></Campo>

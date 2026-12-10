@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge } from "@/components/ui/misc";
 import { fmtMin, urlJornadas, type EstadoJornadas } from "@/lib/jornadas";
@@ -10,6 +11,7 @@ import { DetalleEmpleado } from "./detalle";
 export function TablaPanel({ filas, total, porPagina, estado, hoy, desde, hasta, zona, puedeMarcar }: {
   filas: JornadaResumen[]; total: number; porPagina: number; estado: EstadoJornadas; hoy: string; desde: string; hasta: string; zona: string; puedeMarcar: boolean;
 }) {
+  const router = useRouter();
   const [sel, setSel] = useState<JornadaResumen | null>(null);
   const paginas = Math.max(1, Math.ceil(total / porPagina));
   const pag = (n: number) => urlJornadas({ ...estado, pag: n }, hoy);
@@ -53,7 +55,7 @@ export function TablaPanel({ filas, total, porPagina, estado, hoy, desde, hasta,
         </div>
       </div>
       <Leyenda />
-      {sel && <DetalleEmpleado empleado={sel} desde={desde} hasta={hasta} modo={estado.modo} zona={zona} puedeMarcar={puedeMarcar} onCerrar={() => setSel(null)} />}
+      {sel && <DetalleEmpleado empleado={sel} desde={desde} hasta={hasta} modo={estado.modo} zona={zona} puedeMarcar={puedeMarcar} onCerrar={() => { setSel(null); router.refresh(); }} />}
     </>
   );
 }

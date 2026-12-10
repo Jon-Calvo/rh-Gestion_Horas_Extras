@@ -175,10 +175,10 @@ export function comparativoTipos(emps: EmpKpi[], solicitudes: SolicitudResumen[]
 }
 
 // ---------------------------------------------------------------------------------------------
-// Filtros por área / sector / proceso / solicitante (selección única)
+// Filtros por área / sector / proceso / solicitante (selección múltiple)
 // ---------------------------------------------------------------------------------------------
-export interface FiltrosStats { area: string | null; sector: string | null; proceso: string | null; solicitante: string | null }
-export const SIN_FILTROS: FiltrosStats = { area: null, sector: null, proceso: null, solicitante: null };
+export interface FiltrosStats { area: string[]; sector: string[]; proceso: string[]; solicitante: string[] }
+export const SIN_FILTROS: FiltrosStats = { area: [], sector: [], proceso: [], solicitante: [] };
 export interface OpcionesStats {
   areas: { id: string; nombre: string }[]; sectores: { id: string; nombre: string; area_id: string }[];
   procesos: { id: string; nombre: string; sector_id: string }[]; solicitantes: { id: string; nombre: string }[];
@@ -186,7 +186,8 @@ export interface OpcionesStats {
 
 /** Se filtra por el área / sector / proceso / solicitante de la SOLICITUD (no por los de cada empleado). */
 export function filtrarSolicitudes(filas: SolicitudResumen[], f: FiltrosStats): SolicitudResumen[] {
-  return filas.filter((s) => (!f.area || s.area_id === f.area) && (!f.sector || s.sector_id === f.sector) && (!f.proceso || s.proceso_id === f.proceso) && (!f.solicitante || s.solicitante_id === f.solicitante));
+  const ok = (l: string[], v: string) => l.length === 0 || l.includes(v);
+  return filas.filter((s) => ok(f.area, s.area_id) && ok(f.sector, s.sector_id) && ok(f.proceso, s.proceso_id) && ok(f.solicitante, s.solicitante_id));
 }
 
 /** Opciones de cada filtro: solo lo que tiene solicitudes en la ventana (y dentro de tu alcance), ordenadas por nombre. */

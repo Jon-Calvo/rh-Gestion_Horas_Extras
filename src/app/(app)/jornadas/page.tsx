@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getSesion } from "@/lib/session";
 import { getCatalogos } from "@/lib/catalogos";
-import { FILTRO_RPC, hoyEn, leerEstado, rangoPeriodo } from "@/lib/jornadas";
+import { hoyEn, tokensRpc, leerEstado, rangoPeriodo } from "@/lib/jornadas";
 import { Vacio } from "@/components/ui/misc";
 import type { JornadaDiaConteos, JornadaDiaFila, JornadaResumen } from "@/lib/types";
 import { ListaDia } from "./dia-lista";
@@ -27,7 +27,7 @@ export default async function PanelJornadas({ searchParams }: { searchParams: Pr
 
   if (e.vista === "dia") {
     const [r, c] = await Promise.all([
-      sb.rpc("rpc_jornadas_dia", { p_fecha: e.dia, p_filtro: FILTRO_RPC[e.filtro], ...comunes, p_limite: POR_PAGINA, p_offset: (e.pag - 1) * POR_PAGINA }),
+      sb.rpc("rpc_jornadas_dia", { p_fecha: e.dia, p_filtros: tokensRpc(e.filtros), p_modo: e.todos ? "TODOS" : "CUALQUIERA", ...comunes, p_limite: POR_PAGINA, p_offset: (e.pag - 1) * POR_PAGINA }),
       sb.rpc("rpc_jornadas_dia_conteos", { p_fecha: e.dia, ...comunes }),
     ]);
     const filas = (r.data ?? []) as JornadaDiaFila[];
@@ -36,7 +36,7 @@ export default async function PanelJornadas({ searchParams }: { searchParams: Pr
       <div className="space-y-4">
         {filtros}{excel}
         {r.error ? <Vacio titulo="No se pudo cargar el día" detalle={r.error.message} />
-          : <ListaDia filas={filas} total={filas[0] ? Number(filas[0].total_filas) : 0} conteos={conteos ? { con_actividad: Number(conteos.con_actividad), ausentes: Number(conteos.ausentes), sobrepasan: Number(conteos.sobrepasan), no_cumplen: Number(conteos.no_cumplen), tarde: Number(conteos.tarde) } : null}
+          : <ListaDia filas={filas} total={filas[0] ? Number(filas[0].total_filas) : 0} conteos={conteos ? { con_actividad: Number(conteos.con_actividad), ausentes: Number(conteos.ausentes), sobrepasan: Number(conteos.sobrepasan), no_cumplen: Number(conteos.no_cumplen), tarde: Number(conteos.tarde), sin_salida: Number(conteos.sin_salida), sin_entrada: Number(conteos.sin_entrada), incompletas: Number(conteos.incompletas), fuera_jornada: Number(conteos.fuera_jornada), extra: Number(conteos.extra), adelanto: Number(conteos.adelanto), manual: Number(conteos.manual) } : null}
               porPagina={POR_PAGINA} estado={e} hoy={hoy} zona={s.zona} puedeMarcar={s.flags.puedeMarcarJornadas} tolerancia={tolerancia} />}
       </div>
     );

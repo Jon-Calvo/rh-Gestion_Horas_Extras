@@ -1,11 +1,12 @@
 "use client";
 import { useMemo, useState } from "react";
 import { Badge, Vacio } from "@/components/ui/misc";
+import { SelectorMultiple } from "@/components/ui/selector-multiple";
 import { useRpc } from "@/lib/use-accion";
 import type { Proceso, Sector, Turno } from "@/lib/types";
 
-export interface EmpAsig { id: string; legajo: string; nombre: string; area_id: string | null; sector_id: string | null; proceso_id: string | null; sector: string | null; turno: string | null; horas: number | null }
-export interface Excepcion { id: string; empleado_id: string | null; sector_id: string | null; turno_id: string; desde: string; hasta: string; motivo: string | null }
+export interface EmpAsig { id: string; legajo: string; nombre: string; area_id: string | null; sector_id: string | null; proceso_id: string | null; sector: string | null; proceso: string | null; turno: string | null; horas: number | null }
+export interface Excepcion { id: string; empleado_id: string | null; sector_id: string | null; proceso_id: string | null; turno_id: string; desde: string; hasta: string; motivo: string | null }
 
 const f = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 
@@ -14,14 +15,14 @@ function Selector({ empleados, sel, setSel, columnas }: { empleados: EmpAsig[]; 
   const [q, setQ] = useState("");
   const lista = useMemo(() => {
     const t = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return empleados.filter((e) => t.every((x) => `${e.legajo} ${e.nombre} ${e.sector ?? ""}`.toLowerCase().includes(x)));
+    return empleados.filter((e) => t.every((x) => `${e.legajo} ${e.nombre} ${e.sector ?? ""} ${e.proceso ?? ""}`.toLowerCase().includes(x)));
   }, [empleados, q]);
   const mostrados = lista.slice(0, 200);
   const alternar = (id: string) => { const n = new Set(sel); if (n.has(id)) n.delete(id); else n.add(id); setSel(n); };
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <input className="input !w-64" placeholder="Filtrar por legajo, nombre o sector" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="input !w-64" placeholder="Filtrar por legajo, nombre, sector o proceso" value={q} onChange={(e) => setQ(e.target.value)} />
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => { const n = new Set(sel); mostrados.forEach((e) => n.add(e.id)); setSel(n); }}>Elegir los {mostrados.length} mostrados</button>
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSel(new Set())}>Limpiar ({sel.size})</button>
       </div>
@@ -29,7 +30,7 @@ function Selector({ empleados, sel, setSel, columnas }: { empleados: EmpAsig[]; 
         {mostrados.map((e) => (
           <label key={e.id} className="flex items-center gap-2 px-3 py-1.5 text-sm cursor-pointer">
             <input type="checkbox" checked={sel.has(e.id)} onChange={() => alternar(e.id)} />
-            <span className="w-16 text-muted">{e.legajo}</span><span className="flex-1 min-w-0 truncate">{e.nombre}</span>
+            <span className="w-16 text-muted">{e.legajo}</span><span className="flex-1 min-w-0 truncate">{e.nombre}{(e.sector || e.proceso) && <span className="text-xs text-muted"> · {[e.sector, e.proceso].filter(Boolean).join(" / ")}</span>}</span>
             {columnas && <span className="text-xs text-muted">{e.turno ?? "sin turno"}{e.horas ? ` · ${e.horas} h` : ""}</span>}
           </label>
         ))}
@@ -59,11 +60,16 @@ export function Asignacion({ hoy, turnos, empleados, sectores, procesos, excepci
 
   // 2) Excepción (adelanto de turno / rotación puntual)
   const [xTurno, setXTurno] = useState(""); const [xDesde, setXDesde] = useState(hoy); const [xHasta, setXHasta] = useState(hoy);
-  const [xAmbito, setXAmbito] = useState<"sector" | "empleado">("sector"); const [xSector, setXSector] = useState(""); const [xEmp, setXEmp] = useState(""); const [xMotivo, setXMotivo] = useState("");
-  const okX = !!xTurno && !!xDesde && !!xHasta && xHasta >= xDesde && (xAmbito === "sector" ? !!xSector : !!xEmp);
+  const [xAmbito, setXAmbito] = useState<"sector" | "proceso" | "empleado">("sector"); const [xMotivo, setXMotivo] = useState("");
+  const [xSectores, setXSectores] = useState<string[]>([]); const [xProcesos, setXProcesos] = useState<string[]>([]); const [xEmps, setXEmps] = useState<string[]>([]);
+  const xSel = xAmbito === "sector" ? xSectores : xAmbito === "proceso" ? xProcesos : xEmps;
+  const okX = !!xTurno && !!xDesde && !!xHasta && xHasta >= xDesde && xSel.length > 0;
+  const opcEmp = useMemo(() => empleados.map((e) => ({ id: e.id, label: `${e.legajo} · ${e.nombre}`, grupo: [e.sector, e.proceso].filter(Boolean).join(" / ") || "Sin sector" })), [empleados]);
+  const opcSec = useMemo(() => sectoresCon.map((s) => ({ id: s.id, label: s.nombre })), [sectoresCon]);
+  const opcPro = useMemo(() => procesosCon.map((p) => ({ id: p.id, label: p.nombre, grupo: sectores.find((s) => s.id === p.sector_id)?.nombre })), [procesosCon, sectores]);
   const guardarX = async () => {
-    const r = await rpc("rpc_guardar_excepcion_turno", { p_turno_id: xTurno, p_desde: xDesde, p_hasta: xHasta, p_empleado_id: xAmbito === "empleado" ? xEmp : null, p_sector_id: xAmbito === "sector" ? xSector : null, p_motivo: xMotivo.trim() || null }, "Excepción guardada");
-    if (r.ok) setXMotivo("");
+    const r = await rpc<number>("rpc_guardar_excepciones_turno", { p_turno_id: xTurno, p_desde: xDesde, p_hasta: xHasta, p_empleado_ids: xAmbito === "empleado" ? xEmps : null, p_sector_ids: xAmbito === "sector" ? xSectores : null, p_proceso_ids: xAmbito === "proceso" ? xProcesos : null, p_motivo: xMotivo.trim() || null }, "Excepciones guardadas");
+    if (r.ok) { setXMotivo(""); setXEmps([]); setXSectores([]); setXProcesos([]); }
   };
 
   // 3) Horas de jornada
@@ -93,27 +99,25 @@ export function Asignacion({ hoy, turnos, empleados, sectores, procesos, excepci
       </section>
 
       <section className="card p-5 space-y-4">
-        <div><h2 className="font-semibold">Excepciones por fechas</h2><p className="text-sm text-muted">Un turno distinto durante un rango de fechas (máx. 93 días), para un empleado o para todo un sector, por ejemplo cuando el sector adelanta el turno. Tiene prioridad sobre el turno base. Para un sector, todos sus empleados activos deben estar dentro de tu alcance.</p></div>
+        <div><h2 className="font-semibold">Excepciones por fechas</h2><p className="text-sm text-muted">Un turno distinto durante un rango de fechas (máx. 93 días), para varios empleados, sectores o procesos, por ejemplo cuando el sector adelanta el turno. Tiene prioridad sobre el turno base. Para un sector, todos sus empleados activos deben estar dentro de tu alcance.</p></div>
         {activos.length > 0 && <>
           <div className="grid gap-3 sm:grid-cols-4">
             <label className="block"><span className="label">Turno</span><select className="input" value={xTurno} onChange={(e) => setXTurno(e.target.value)}><option value="">Elegir…</option>{activos.map((t) => <option key={t.id} value={t.id}>{t.codigo}</option>)}</select></label>
             <label className="block"><span className="label">Desde</span><input className="input" type="date" value={xDesde} onChange={(e) => setXDesde(e.target.value)} /></label>
             <label className="block"><span className="label">Hasta</span><input className="input" type="date" value={xHasta} min={xDesde} onChange={(e) => setXHasta(e.target.value)} /></label>
-            <label className="block"><span className="label">Para</span><select className="input" value={xAmbito} onChange={(e) => setXAmbito(e.target.value as typeof xAmbito)}><option value="sector">Un sector</option><option value="empleado">Un empleado</option></select></label>
+            <label className="block"><span className="label">Para</span><select className="input" value={xAmbito} onChange={(e) => setXAmbito(e.target.value as typeof xAmbito)}><option value="sector">Uno o varios sectores</option><option value="proceso">Uno o varios procesos</option><option value="empleado">Uno o varios empleados</option></select></label>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {xAmbito === "sector"
-              ? <label className="block"><span className="label">Sector</span><select className="input" value={xSector} onChange={(e) => setXSector(e.target.value)}><option value="">Elegir…</option>{sectoresCon.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select></label>
-              : <label className="block"><span className="label">Empleado</span><select className="input" value={xEmp} onChange={(e) => setXEmp(e.target.value)}><option value="">Elegir…</option>{empleados.map((e) => <option key={e.id} value={e.id}>{e.legajo} — {e.nombre}</option>)}</select></label>}
-            <label className="block"><span className="label">Motivo (opcional)</span><input className="input" maxLength={200} value={xMotivo} onChange={(e) => setXMotivo(e.target.value)} /></label>
-          </div>
-          <button className="btn btn-primary" disabled={!okX || !!ocupado} onClick={guardarX}>Guardar excepción</button>
+          {xAmbito === "empleado" && <SelectorMultiple opciones={opcEmp} seleccion={xEmps} onChange={setXEmps} etiqueta="empleados" singular="empleado" />}
+          {xAmbito === "sector" && <SelectorMultiple opciones={opcSec} seleccion={xSectores} onChange={setXSectores} etiqueta="sectores" singular="sector" />}
+          {xAmbito === "proceso" && <SelectorMultiple opciones={opcPro} seleccion={xProcesos} onChange={setXProcesos} etiqueta="procesos" singular="proceso" />}
+          <label className="block max-w-xl"><span className="label">Motivo (opcional)</span><input className="input" maxLength={200} value={xMotivo} onChange={(e) => setXMotivo(e.target.value)} /></label>
+          <button className="btn btn-primary" disabled={!okX || !!ocupado} onClick={guardarX}>{`Guardar excepción para ${xSel.length} ${xAmbito === "empleado" ? "empleado" : xAmbito}${xSel.length === 1 ? "" : xAmbito === "empleado" ? "s" : "s"}`}</button>
         </>}
         {excepciones.length > 0 && (
           <div className="overflow-x-auto"><table className="tbl">
             <thead><tr><th>Para</th><th>Turno</th><th>Desde</th><th>Hasta</th><th>Motivo</th><th /></tr></thead>
             <tbody>{excepciones.map((x) => (
-              <tr key={x.id}><td>{x.sector_id ? <Badge tono="azul">Sector {sectores.find((s) => s.id === x.sector_id)?.nombre ?? "?"}</Badge> : nombreEmp(x.empleado_id)}</td><td>{codTurno(x.turno_id)}</td><td>{f(x.desde)}</td><td>{f(x.hasta)}</td><td className="text-xs text-muted">{x.motivo ?? "—"}</td>
+              <tr key={x.id}><td>{x.sector_id ? <Badge tono="azul">Sector {sectores.find((s) => s.id === x.sector_id)?.nombre ?? "?"}</Badge> : x.proceso_id ? <Badge tono="violeta">Proceso {procesos.find((s) => s.id === x.proceso_id)?.nombre ?? "?"}</Badge> : nombreEmp(x.empleado_id)}</td><td>{codTurno(x.turno_id)}</td><td>{f(x.desde)}</td><td>{f(x.hasta)}</td><td className="text-xs text-muted">{x.motivo ?? "—"}</td>
                 <td><button className="btn btn-ghost btn-sm" disabled={!!ocupado} onClick={() => rpc("rpc_quitar_excepcion_turno", { p_id: x.id }, "Excepción quitada")}>Quitar</button></td></tr>
             ))}</tbody>
           </table></div>

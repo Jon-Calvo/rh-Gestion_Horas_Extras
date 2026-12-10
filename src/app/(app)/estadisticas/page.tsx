@@ -3,7 +3,7 @@ import { getSesion } from "@/lib/session";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { empleadosParaKpi } from "@/lib/empleados-solicitud";
 import { calcularKpis, comparativoTipos, enPeriodo, filtrarSolicitudes, filtrarSolicitudesPorTipo, inicioMes, mesDe, opcionesFiltros, periodoAnterior, SITUACIONES_KPI, sumarMeses, topEmpleados, type EmpKpi, type TipoPago } from "@/lib/kpis";
-import { UUID_RE } from "@/lib/stats-url";
+import { parseLista } from "@/lib/stats-url";
 import type { SolicitudResumen } from "@/lib/types";
 import { VistaEstadisticas } from "./vista";
 
@@ -18,8 +18,7 @@ export default async function Estadisticas({ searchParams }: { searchParams: Pro
   const mes = sp.mes && /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.mes) && sp.mes <= hoy ? sp.mes : hoy;
   const periodo = anio ? String(anio) : mes;
   const verImp = s.flags.puedeVerImportes;
-  const id = (v?: string) => (v && UUID_RE.test(v) ? v.toLowerCase() : null);
-  const filtros = { area: id(sp.area), sector: id(sp.sector), proceso: id(sp.proceso), solicitante: id(sp.solicitante) };
+  const filtros = { area: parseLista(sp.area), sector: parseLista(sp.sector), proceso: parseLista(sp.proceso), solicitante: parseLista(sp.solicitante) };
 
   const sb = await createClient();
   // Mes: 6 meses hasta el elegido. Año: el año elegido y el anterior (para comparar).
@@ -45,7 +44,8 @@ export default async function Estadisticas({ searchParams }: { searchParams: Pro
   const comp = tipoDisponible ? comparativoTipos(emps, filas, periodo, s.zona, verImp, k.monedaPrincipal) : null;
 
   const estado = { mes: anio ? null : mes, anio: anio ? String(anio) : null, tipo, ...filtros };
-  const nombreDe = (l: { id: string; nombre: string }[], v: string | null) => (v ? l.find((x) => x.id === v)?.nombre ?? "—" : null);
-  const filtrosTxt = [nombreDe(opciones.areas, filtros.area) && `Área: ${nombreDe(opciones.areas, filtros.area)}`, nombreDe(opciones.sectores, filtros.sector) && `Sector: ${nombreDe(opciones.sectores, filtros.sector)}`, nombreDe(opciones.procesos, filtros.proceso) && `Proceso: ${nombreDe(opciones.procesos, filtros.proceso)}`, nombreDe(opciones.solicitantes, filtros.solicitante) && `Solicitante: ${nombreDe(opciones.solicitantes, filtros.solicitante)}`].filter((x): x is string => !!x);
+  const nombres = (l: { id: string; nombre: string }[], v: string[]) => v.map((x) => l.find((o) => o.id === x)?.nombre ?? "—").join(", ");
+  const filtrosTxt = ([["Área", opciones.areas, filtros.area], ["Sector", opciones.sectores, filtros.sector], ["Proceso", opciones.procesos, filtros.proceso], ["Solicitante", opciones.solicitantes, filtros.solicitante]] as const)
+    .filter(([, , v]) => v.length > 0).map(([r, l, v]) => `${r}: ${nombres(l, v as string[])}`);
   return <VistaEstadisticas k={k} te={te} mes={periodo} hoy={hoy} verImp={verImp} hayDatos={filas.length > 0} hayVentana={todas.length > 0} tipo={tipo} comp={comp} estado={estado} opciones={opciones} filtrosTxt={filtrosTxt} />;
 }

@@ -1,10 +1,10 @@
-import { aHoras, estadosDia, horaLocal, ROTULO_FILTRO, ROTULO_TIPO, type EstadoJornadas } from "@/lib/jornadas";
+import { aHoras, estadosDia, horaLocal, rotuloFiltros, ROTULO_TIPO, type EstadoJornadas } from "@/lib/jornadas";
 import type { JornadaDiaFila, JornadaResumen } from "@/lib/types";
 
 type Celda = string | number | null;
 const f = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 
-export const ENCABEZADO_DIA = ["Legajo", "Empleado", "Área", "Sector", "Proceso", "Tipo", "Turno", "Horario previsto", "Primera entrada", "Última salida", "Trabajado (h)", "Referencia (h)", "Diferencia (h)", "Fuera de turno (h)", "Llegada tarde (min)", "Estado"];
+export const ENCABEZADO_DIA = ["Legajo", "Empleado", "Área", "Sector", "Proceso", "Tipo", "Turno", "Horario previsto", "Primera entrada", "Última salida", "Trabajado (h)", "Referencia (h)", "Diferencia (h)", "Fuera de turno (h)", "Llegada tarde (min)", "Estado", "Fichada manual"];
 export const ENCABEZADO_PERIODO = ["Legajo", "Empleado", "Área", "Sector", "Proceso", "Tipo", "Turno actual", "Horas de jornada", "Días planificados", "Días sin fichadas", "Días con fichadas", "Planificado (h)", "En turno (h)", "Fuera de turno (h)", "Sin jornada (h)", "Extra marcado (h)", "Días llegó tarde", "Llegada tarde (min)", "Días fuera de jornada", "Fichadas incompletas"];
 
 /** Filas del Excel de un día. Las horas van como número decimal (7,5 = 7 h 30 min) para poder sumar y filtrar. */
@@ -14,7 +14,7 @@ export function filasExcelDia(filas: JornadaDiaFila[], zona: string): Celda[][] 
     r.turno_codigo, r.inicio && r.fin ? `${horaLocal(r.inicio, zona)}–${horaLocal(r.fin, zona)}` : null,
     r.primera_entrada ? horaLocal(r.primera_entrada, zona) : null, r.ultima_salida ? horaLocal(r.ultima_salida, zona) : null,
     aHoras(r.trabajado_min), aHoras(r.referencia_min), r.referencia_min === null ? null : aHoras(r.trabajado_min - r.referencia_min),
-    aHoras(r.min_extendido), r.min_tarde, estadosDia(r).join(" + "),
+    aHoras(r.min_extendido), r.min_tarde, estadosDia(r).join(" + "), r.manual ? "Sí" : "No",
   ]);
 }
 
@@ -29,12 +29,13 @@ export function filasExcelPeriodo(filas: JornadaResumen[]): Celda[][] {
 /** Hoja «Criterios»: qué filtros se aplicaron y cómo se calculó, para que el archivo se entienda solo. */
 export function hojaCriterios(e: EstadoJornadas, desde: string, hasta: string, nombres: { area?: string; sector?: string; proceso?: string }, tolerancia?: number | null): Celda[][] {
   const r: Celda[][] = [["Criterio", "Valor"]];
-  if (e.vista === "dia") { r.push(["Fecha", f(e.dia)], ["Lista", ROTULO_FILTRO[e.filtro]]); } else { r.push(["Período", `${f(desde)} al ${f(hasta)}`]); }
+  if (e.vista === "dia") { r.push(["Fecha", f(e.dia)], ["Lista", rotuloFiltros(e.filtros, e.todos)]); } else { r.push(["Período", `${f(desde)} al ${f(hasta)}`]); }
   r.push(["Tipo de empleado", e.tipo ? ROTULO_TIPO[e.tipo] : "Jornal y mensual"], ["Área", nombres.area ?? "Todas"], ["Sector", nombres.sector ?? "Todos"], ["Proceso", nombres.proceso ?? "Todos"], ["Búsqueda", e.q || null]);
   if (e.vista === "dia") {
     r.push([null, null], ["Ausente", "Tiene turno con horario ese día y no fichó, y el día no está marcado como extra."],
       ["Referencia", "Con turno: el menor entre el horario del turno y las horas de jornada del empleado. Sin turno: sus horas de jornada. Sin ninguna de las dos no se evalúa."],
       ["Sobrepasa / no cumple", `Trabajó más que la referencia + tolerancia, o menos que la referencia - tolerancia${tolerancia != null ? ` (tolerancia configurada: ${tolerancia} min)` : ""}. Trabajado = tiempo fichado dentro y fuera del turno.`],
+      ["Fichada manual", "Si el día tiene fichadas cargadas a mano desde el panel, las horas y el estado ya las incluyen (columna «Fichada manual»). No afectan a la conciliación."],
       ["Ingresó tarde", "La primera entrada supera el inicio del turno en más que la tolerancia configurada."]);
   }
   r.push([null, null], ["Generado", new Date().toLocaleString("es-AR")], ["Nota", "Las horas están en decimal (7,5 = 7 h 30 min). Los feriados no se tienen en cuenta."]);
