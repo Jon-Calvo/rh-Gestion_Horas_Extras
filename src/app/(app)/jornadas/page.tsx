@@ -36,7 +36,7 @@ export default async function PanelJornadas({ searchParams }: { searchParams: Pr
       <div className="space-y-4">
         {filtros}{excel}
         {r.error ? <Vacio titulo="No se pudo cargar el día" detalle={r.error.message} />
-          : <ListaDia filas={filas} total={filas[0] ? Number(filas[0].total_filas) : 0} conteos={conteos ? { con_actividad: Number(conteos.con_actividad), ausentes: Number(conteos.ausentes), sobrepasan: Number(conteos.sobrepasan), no_cumplen: Number(conteos.no_cumplen), tarde: Number(conteos.tarde), sin_salida: Number(conteos.sin_salida), sin_entrada: Number(conteos.sin_entrada), incompletas: Number(conteos.incompletas), fuera_jornada: Number(conteos.fuera_jornada), extra: Number(conteos.extra), adelanto: Number(conteos.adelanto), manual: Number(conteos.manual) } : null}
+          : <ListaDia filas={filas} total={filas[0] ? Number(filas[0].total_filas) : 0} conteos={conteos ? { con_actividad: Number(conteos.con_actividad), ausentes: Number(conteos.ausentes), sobrepasan: Number(conteos.sobrepasan), no_cumplen: Number(conteos.no_cumplen), tarde: Number(conteos.tarde), sin_salida: Number(conteos.sin_salida), sin_entrada: Number(conteos.sin_entrada), incompletas: Number(conteos.incompletas), fuera_jornada: Number(conteos.fuera_jornada), extra: Number(conteos.extra), adelanto: Number(conteos.adelanto), manual: Number(conteos.manual), cambio_turno: Number(conteos.cambio_turno), decidido: Number(conteos.decidido), pendiente_decision: Number(conteos.pendiente_decision) } : null}
               porPagina={POR_PAGINA} estado={e} hoy={hoy} zona={s.zona} puedeMarcar={s.flags.puedeMarcarJornadas} tolerancia={tolerancia} />}
       </div>
     );

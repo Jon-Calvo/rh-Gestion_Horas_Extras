@@ -5,13 +5,13 @@ import { Badge, Spinner } from "@/components/ui/misc";
 import { createClient } from "@/lib/supabase/client";
 import { mensajeError } from "@/lib/errors";
 import { useRpc } from "@/lib/use-accion";
-import { aInstante, diaSemana, ejeHorario, fmtMin, geometriaDia, hoyEn, horaLocal, mesesDelAnio, rangoPeriodo, type ModoPeriodo } from "@/lib/jornadas";
+import { aInstante, diaSemana, resumenDecision, ejeHorario, fmtMin, geometriaDia, hoyEn, horaLocal, mesesDelAnio, rangoPeriodo, type ModoPeriodo } from "@/lib/jornadas";
 import type { JornadaDia } from "@/lib/types";
 import { BarraDia, EjeHoras, Leyenda } from "./barra";
 import { ModalFichadaManual } from "./fichada-manual";
+import { BadgeDec, PanelDecision } from "./decision";
 
 const fmtDia = (f: string) => `${diaSemana(f)} ${f.slice(8, 10)}/${f.slice(5, 7)}`;
-const hm = (min: number) => `${String(Math.floor(((min % 1440) + 1440) % 1440 / 60)).padStart(2, "0")}:${String(((min % 60) + 60) % 60).padStart(2, "0")}`;
 
 export function DetalleEmpleado({ empleado, desde, hasta, modo, zona, puedeMarcar, onCerrar }: {
   empleado: { empleado_id: string; nombre_completo: string; legajo: string }; desde: string; hasta: string; modo: ModoPeriodo; zona: string; puedeMarcar: boolean; onCerrar: () => void;
@@ -87,6 +87,8 @@ function FilaDia({ d, geo, eje, zona, puedeMarcar, empleado, abierto, onAbrir, o
         <div className="text-xs col-span-2 sm:col-span-1 flex flex-wrap items-center gap-1">
           {sinFichadas ? (d.planificado_min !== null ? <Badge tono="ambar">Sin fichadas</Badge> : null) : <span className="tabular-nums">{d.pares.map((p) => `${horaLocal(p.e, zona)}${p.em ? "✎" : ""}–${p.s ? `${horaLocal(p.s, zona)}${p.sm ? "✎" : ""}` : "?"}`).join(" · ")}</span>}
           {d.min_tarde > 0 && <Badge tono="rojo">Tarde {fmtMin(d.min_tarde)}</Badge>}
+          {d.pendiente && <Badge tono="ambar">Pendiente de decisión</Badge>}
+          {d.decision?.map((t, i) => <BadgeDec key={i} tipo={t.tipo} />)}
           {d.marca === "TURNO_ADELANTADO" && <Badge tono="azul">Adelantó turno</Badge>}
           {d.marca === "EXTRA" && <Badge tono="violeta">Extra</Badge>}
           {d.incompletas > 0 && <Badge tono="gris">Sin salida</Badge>}
@@ -97,8 +99,9 @@ function FilaDia({ d, geo, eje, zona, puedeMarcar, empleado, abierto, onAbrir, o
       {!sinFichadas && <div className="mt-1 text-xs text-muted flex flex-wrap gap-x-3">
         <span>En turno {fmtMin(d.min_en_turno)}</span><span>Fuera de turno {fmtMin(d.min_extendido)}</span>
         {d.min_sin_jornada > 0 && <span>Sin jornada {fmtMin(d.min_sin_jornada)}</span>}{d.min_extra_marcado > 0 && <span>Extra {fmtMin(d.min_extra_marcado)}</span>}
+        {(d.dec_n ?? 0) > 0 && <span className="font-medium">Decisión: {resumenDecision(d)}</span>}
         {d.observacion && <span>· «{d.observacion}»</span>}
-        {puedeMarcar && <button className="underline" style={{ color: "var(--primary)" }} onClick={onAbrir}>{abierto ? "Cerrar" : d.marca ? "Cambiar marca" : "Marcar…"}</button>}
+        {puedeMarcar && <button className="underline" style={{ color: "var(--primary)" }} onClick={onAbrir}>{abierto ? "Cerrar" : (d.dec_n ?? 0) > 0 ? "Cambiar decisión" : "Decidir…"}</button>}
       </div>}
       {puedeCargar && (
         <div className="mt-1 text-xs flex flex-wrap gap-x-3 gap-y-1">
@@ -109,40 +112,7 @@ function FilaDia({ d, geo, eje, zona, puedeMarcar, empleado, abierto, onAbrir, o
       )}
       {completar && <FormCompletar d={d} zona={zona} empleadoId={empleadoId} onCambio={() => { setCompletar(false); onCambio(); }} />}
       {ficharAbierto && <ModalFichadaManual objetivos={[empleado]} fecha={d.fecha} onCerrar={() => setFicharAbierto(false)} onHecho={onCambio} />}
-      {abierto && <FormMarca d={d} zona={zona} empleadoId={empleadoId} onCambio={onCambio} />}
-    </div>
-  );
-}
-
-function FormMarca({ d, zona, empleadoId, onCambio }: { d: JornadaDia; zona: string; empleadoId: string; onCambio: () => void }) {
-  const { rpc, ocupado } = useRpc();
-  const primera = d.pares.length ? horaLocal(d.pares[0].e, zona) : "07:00";
-  const ultima = [...d.pares].reverse().find((p) => p.s)?.s;
-  const [ini, setIni] = useState(d.marca === "TURNO_ADELANTADO" && d.inicio ? horaLocal(d.inicio, zona) : primera);
-  const [fin, setFin] = useState(() => {
-    if (d.marca === "TURNO_ADELANTADO" && d.fin) return horaLocal(d.fin, zona);
-    if (d.planificado_min) { const [h, m] = primera.split(":").map(Number); return hm(h * 60 + m + d.planificado_min); }
-    return ultima ? horaLocal(ultima, zona) : "16:00";
-  });
-  const [obs, setObs] = useState(d.observacion ?? "");
-  const mover = async (tipo: "TURNO_ADELANTADO" | "EXTRA") => {
-    const r = await rpc("rpc_jornada_marcar", { p_empleado_id: empleadoId, p_fecha: d.fecha, p_tipo: tipo, p_hora_inicio: tipo === "EXTRA" ? null : ini, p_hora_fin: tipo === "EXTRA" ? null : fin, p_observacion: obs.trim() || null }, tipo === "EXTRA" ? "Día marcado como extra" : "Turno adelantado registrado");
-    if (r.ok) onCambio();
-  };
-  const quitar = async () => { const r = await rpc("rpc_jornada_quitar_marca", { p_empleado_id: empleadoId, p_fecha: d.fecha }, "Marca quitada"); if (r.ok) onCambio(); };
-  return (
-    <div className="mt-2 rounded-lg p-3 space-y-3" style={{ background: "var(--surface-2)" }}>
-      <p className="text-xs text-muted">La marca solo cambia cómo se ve este panel; no modifica solicitudes ni el ranking.</p>
-      <div className="grid gap-2 sm:grid-cols-4">
-        <label className="block"><span className="label">Inicio real del turno</span><input className="input" type="time" value={ini} onChange={(e) => setIni(e.target.value)} /></label>
-        <label className="block"><span className="label">Fin real del turno</span><input className="input" type="time" value={fin} onChange={(e) => setFin(e.target.value)} /></label>
-        <label className="block sm:col-span-2"><span className="label">Observación (opcional)</span><input className="input" value={obs} maxLength={200} onChange={(e) => setObs(e.target.value)} /></label>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <button className="btn btn-primary btn-sm" disabled={!!ocupado || !ini || !fin || ini === fin} onClick={() => mover("TURNO_ADELANTADO")}>Adelantó el turno</button>
-        <button className="btn btn-secondary btn-sm" disabled={!!ocupado} onClick={() => mover("EXTRA")}>Es extra (todo el día)</button>
-        {d.marca && <button className="btn btn-ghost btn-sm" disabled={!!ocupado} onClick={quitar}>Quitar marca</button>}
-      </div>
+      {abierto && <PanelDecision d={d} zona={zona} empleadoId={empleadoId} onCambio={onCambio} />}
     </div>
   );
 }

@@ -109,3 +109,6 @@ npm run dev
 - Jornadas: filtros múltiples en la lista del día; fichada manual («Se presentó», «Marcar presentes», completar entrada/salida, quitar); excepciones por fecha con multiselección (empleados, sectores, procesos); «Asignar turno base» también filtra por proceso.
 - Estadísticas: filtros de área, sector, proceso y solicitante con selección múltiple (se aplican al cerrar el desplegable).
 - Requiere la migración 0011 (ver `INSTRUCCIONES_MIGRACION_0011.md`).
+
+## Duodécima tanda — requiere la migración 0012
+Decisiones de jornada por rangos (jornada / extra / sobrepasa / cambio de turno / no computa), decisión masiva con vista previa, franja «Decisión» sobre las barras, filtros nuevos y columnas/hoja nuevas en el Excel. Ver `INSTRUCCIONES_MIGRACION_0012.md`.

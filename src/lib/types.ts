@@ -105,22 +105,29 @@ export interface JornadaResumen {
   dias_planificados: number; dias_sin_fichadas: number; dias_con_fichadas: number; planificado_min: number;
   min_en_turno: number; min_extendido: number; min_sin_jornada: number; min_extra_marcado: number;
   min_tarde: number; dias_tarde: number; dias_sin_jornada: number; incompletas: number; tipo_pago: "JORNAL" | "MENSUAL" | null;
+  min_jornada_dec: number; min_extra_dec: number; min_sobrepasa_dec: number; min_cambio_dec: number; min_nocomputa_dec: number; dias_decididos: number; dias_pendientes: number;
 }
 export interface JornadaDiaFila {
   empleado_id: string; legajo: string; nombre_completo: string; area_nombre: string | null; sector_nombre: string | null; proceso_nombre: string | null;
   tipo_pago: "JORNAL" | "MENSUAL" | null; turno_codigo: string | null; inicio: string | null; fin: string | null; planificado_min: number | null;
   referencia_min: number | null; trabajado_min: number; min_extendido: number; min_tarde: number; primera_entrada: string | null; ultima_salida: string | null;
   incompletas: number; marca: "TURNO_ADELANTADO" | "EXTRA" | null; ausente: boolean; tarde: boolean; sobrepasa: boolean; no_cumple: boolean; sin_salida: boolean; sin_entrada: boolean; fuera_jornada: boolean; manual: boolean; etiquetas: string[]; total_filas: number;
+  dec_jornada: number; dec_extra: number; dec_sobrepasa: number; dec_cambio: number; dec_nocomputa: number; decidido: boolean; pendiente: boolean; cambio_turno: boolean; decision: DecisionTramo[] | null;
 }
 export interface JornadaDiaConteos {
   con_actividad: number; ausentes: number; tarde: number; sobrepasan: number; no_cumplen: number; sin_salida: number; sin_entrada: number;
-  incompletas: number; fuera_jornada: number; extra: number; adelanto: number; manual: number;
+  incompletas: number; fuera_jornada: number; extra: number; adelanto: number; manual: number; cambio_turno: number; decidido: number; pendiente_decision: number;
+}
+export type TipoDecision = "JORNADA" | "EXTRA" | "SOBREPASA" | "CAMBIO_TURNO" | "NO_COMPUTA";
+export interface DecisionTramo {
+  id?: string; tipo: TipoDecision; desde: string; hasta: string; minutos?: number; turno_id: string | null; turno_codigo?: string | null; observacion?: string | null; usuario?: string | null; creado?: string;
 }
 export interface JornadaPar { e: string; s: string | null; em?: boolean; sm?: boolean }
 export interface JornadaDia {
   empleado_id: string; fecha: string; turno_id: string | null; turno_codigo: string | null; origen: "EXCEPCION_EMPLEADO" | "EXCEPCION_PROCESO" | "EXCEPCION_SECTOR" | "ASIGNACION" | "NINGUNO";
   inicio: string | null; fin: string | null; planificado_min: number | null; marca: "TURNO_ADELANTADO" | "EXTRA" | null; observacion: string | null;
   pares: JornadaPar[]; incompletas: number; min_en_turno: number; min_extendido: number; min_sin_jornada: number; min_extra_marcado: number; min_tarde: number; sin_entrada?: number; manuales?: number;
+  dec_n: number; dec_jornada: number; dec_extra: number; dec_sobrepasa: number; dec_cambio: number; dec_nocomputa: number; dec_pendiente: number; decision: DecisionTramo[] | null; pendiente: boolean;
 }
 export interface ImportacionFichadas {
   id: string; archivo: string; periodo_desde: string; periodo_hasta: string; eventos_total: number; eventos_nuevos: number; eventos_actuales: number;

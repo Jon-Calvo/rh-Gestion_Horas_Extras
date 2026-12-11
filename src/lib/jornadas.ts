@@ -57,7 +57,9 @@ export function minutosDelDia(iso: string, fecha: string, tz: string): number {
 
 export type TipoSeg = "turno" | "extendido" | "sinJornada" | "extra";
 export interface Seg { a: number; b: number; tipo: TipoSeg }
-export interface GeometriaDia { plan: { a: number; b: number } | null; segs: Seg[]; tarde: { a: number; b: number } | null; pins: number[] }
+export type TipoDec = "JORNADA" | "EXTRA" | "SOBREPASA" | "CAMBIO_TURNO" | "NO_COMPUTA";
+export interface SegDec { a: number; b: number; tipo: TipoDec }
+export interface GeometriaDia { plan: { a: number; b: number } | null; segs: Seg[]; tarde: { a: number; b: number } | null; pins: number[]; dec: SegDec[] }
 
 /**
  * Geometría para dibujar la barra de un día (minutos desde las 00:00 locales). Es solo presentación:
@@ -87,7 +89,9 @@ export function geometriaDia(d: JornadaDia, tz: string): GeometriaDia {
     } else segs.push({ a, b, tipo: "sinJornada" });
   }
   const prim = d.pares.length ? minutosDelDia(d.pares[0].e, d.fecha, tz) : null;
-  return { plan, segs, tarde: plan && d.min_tarde > 0 && prim !== null ? { a: plan.a, b: prim } : null, pins };
+  const dec: SegDec[] = (d.decision ?? []).map((t) => ({ a: minutosDelDia(t.desde, d.fecha, tz), b: minutosDelDia(t.hasta, d.fecha, tz), tipo: t.tipo }));
+  for (const t of dec) pins.push(t.a, t.b);
+  return { plan, segs, tarde: plan && d.min_tarde > 0 && prim !== null ? { a: plan.a, b: prim } : null, pins, dec };
 }
 
 /** Minutos por tipo de una geometría (para comprobar contra los totales de la base). */
@@ -116,9 +120,9 @@ export function horaLocal(iso: string, tz: string): string {
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type VistaJornadas = "periodo" | "dia";
-export type FiltroDia = "ausentes" | "tarde" | "sobrepasan" | "no_cumplen" | "sin_salida" | "sin_entrada" | "incompletas" | "fuera_jornada" | "extra" | "adelanto" | "manual";
+export type FiltroDia = "ausentes" | "tarde" | "sobrepasan" | "no_cumplen" | "sin_salida" | "sin_entrada" | "incompletas" | "fuera_jornada" | "extra" | "adelanto" | "manual" | "cambio_turno" | "decidido" | "pendiente_decision";
 export type TipoPago = "JORNAL" | "MENSUAL";
-export const FILTROS_DIA: FiltroDia[] = ["ausentes", "tarde", "sobrepasan", "no_cumplen", "sin_salida", "sin_entrada", "incompletas", "fuera_jornada", "extra", "adelanto", "manual"];
+export const FILTROS_DIA: FiltroDia[] = ["ausentes", "tarde", "sobrepasan", "no_cumplen", "sin_salida", "sin_entrada", "incompletas", "fuera_jornada", "extra", "adelanto", "manual", "pendiente_decision", "decidido", "cambio_turno"];
 export interface EstadoJornadas {
   vista: VistaJornadas; modo: ModoPeriodo; fecha: string; dia: string; filtros: FiltroDia[]; todos: boolean; tipo: TipoPago | null;
   area: string | null; sector: string | null; proceso: string | null; q: string; pag: number;
@@ -190,9 +194,23 @@ export function minutosHorario(ini: string, fin: string): number {
   return d > 0 ? d : d + 1440;
 }
 
+export const ROTULO_DEC: Record<TipoDec, string> = { JORNADA: "Jornada cumplida", EXTRA: "Hora extra", SOBREPASA: "Sobrepasa la jornada", CAMBIO_TURNO: "Cambio de turno", NO_COMPUTA: "No se computa" };
+export const ROTULO_DEC_CORTO: Record<TipoDec, string> = { JORNADA: "Jornada", EXTRA: "Extra", SOBREPASA: "Sobrepasa", CAMBIO_TURNO: "Cambio de turno", NO_COMPUTA: "No computa" };
+/** Texto corto de la decisión de un día: «Jornada 9:30 · Extra 2:00». */
+export function resumenDecision(f: { dec_jornada: number; dec_extra: number; dec_sobrepasa: number; dec_cambio: number; dec_nocomputa: number }): string {
+  const p: string[] = [];
+  if (f.dec_jornada > 0) p.push(`Jornada ${fmtMin(f.dec_jornada)}`);
+  if (f.dec_extra > 0) p.push(`Extra ${fmtMin(f.dec_extra)}`);
+  if (f.dec_sobrepasa > 0) p.push(`Sobrepasa ${fmtMin(f.dec_sobrepasa)}`);
+  if (f.dec_cambio > 0) p.push(`Cambio de turno ${fmtMin(f.dec_cambio)}`);
+  if (f.dec_nocomputa > 0) p.push(`No computa ${fmtMin(f.dec_nocomputa)}`);
+  return p.join(" · ");
+}
+
 export const ROTULO_FILTRO: Record<FiltroDia, string> = {
   ausentes: "Ausentes", tarde: "Ingresaron tarde", sobrepasan: "Sobrepasan la jornada", no_cumplen: "No cumplen la jornada", sin_salida: "Sin salida", sin_entrada: "Sin entrada",
-  incompletas: "Incompletas (sin entrada o sin salida)", fuera_jornada: "Fuera de jornada", extra: "Día extra", adelanto: "Turno adelantado", manual: "Con fichada manual",
+  incompletas: "Incompletas (sin entrada o sin salida)", fuera_jornada: "Fuera de jornada", extra: "Con extra", adelanto: "Turno adelantado", manual: "Con fichada manual",
+  cambio_turno: "Cambio de turno", decidido: "Con decisión tomada", pendiente_decision: "Pendientes de decisión",
 };
 export const ROTULO_TIPO: Record<string, string> = { JORNAL: "Jornal", MENSUAL: "Mensual" };
 /** Fichas del RPC: vacío = todos los que tuvieron actividad ese día. */
@@ -200,7 +218,7 @@ export const tokensRpc = (f: FiltroDia[]): string[] | null => (f.length ? f.map(
 export const rotuloFiltros = (f: FiltroDia[], todos: boolean): string => (f.length ? f.map((x) => ROTULO_FILTRO[x]).join(todos ? " y " : " o ") : "Todos los que tuvieron actividad");
 
 /** Estado principal de una fila del día para mostrar/exportar (una persona puede tener varios: tarde + sobrepasa). */
-export function estadosDia(f: { ausente: boolean; tarde: boolean; sobrepasa: boolean; no_cumple: boolean; incompletas: number; referencia_min: number | null; sin_salida?: boolean; sin_entrada?: boolean; fuera_jornada?: boolean; manual?: boolean }): string[] {
+export function estadosDia(f: { ausente: boolean; tarde: boolean; sobrepasa: boolean; no_cumple: boolean; incompletas: number; referencia_min: number | null; sin_salida?: boolean; sin_entrada?: boolean; fuera_jornada?: boolean; manual?: boolean; pendiente?: boolean; decidido?: boolean; cambio_turno?: boolean }): string[] {
   const r: string[] = [];
   if (f.ausente) r.push("Ausente");
   if (f.tarde) r.push("Ingresó tarde");
@@ -209,6 +227,8 @@ export function estadosDia(f: { ausente: boolean; tarde: boolean; sobrepasa: boo
   if (f.sin_salida ?? f.incompletas > 0) r.push("Sin salida");
   if (f.sin_entrada) r.push("Sin entrada");
   if (f.fuera_jornada) r.push("Fuera de jornada");
+  if (f.cambio_turno) r.push("Cambio de turno");
+  if (f.pendiente) r.push("Pendiente de decisión");
   if (r.length === 0) r.push(f.referencia_min === null ? "Sin referencia" : "Cumple");
   if (f.manual) r.push("Fichada manual");
   return r;

@@ -4,13 +4,14 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { MultiFiltro } from "@/components/ui/multi-filtro";
 import { Badge } from "@/components/ui/misc";
-import { estadosDia, FILTROS_DIA, fmtMin, horaLocal, ROTULO_FILTRO, ROTULO_TIPO, urlJornadas, type EstadoJornadas, type FiltroDia } from "@/lib/jornadas";
+import { resumenDecision, estadosDia, FILTROS_DIA, fmtMin, horaLocal, ROTULO_FILTRO, ROTULO_TIPO, urlJornadas, type EstadoJornadas, type FiltroDia } from "@/lib/jornadas";
 import { ModalFichadaManual, type Objetivo } from "./fichada-manual";
 import type { JornadaDiaConteos, JornadaDiaFila } from "@/lib/types";
 import { DetalleEmpleado } from "./detalle";
+import { ModalDecidirLote } from "./decision";
 
-const CLAVE_CONTEO: Record<FiltroDia, keyof JornadaDiaConteos> = { ausentes: "ausentes", tarde: "tarde", sobrepasan: "sobrepasan", no_cumplen: "no_cumplen", sin_salida: "sin_salida", sin_entrada: "sin_entrada", incompletas: "incompletas", fuera_jornada: "fuera_jornada", extra: "extra", adelanto: "adelanto", manual: "manual" };
-const TONO: Record<string, "rojo" | "ambar" | "azul" | "violeta" | "verde" | "gris"> = { "Ausente": "rojo", "Ingresó tarde": "ambar", "Sobrepasa la jornada": "violeta", "No cumple la jornada": "ambar", "Sin salida": "gris", "Sin entrada": "gris", "Fuera de jornada": "violeta", "Fichada manual": "azul", "Cumple": "verde", "Sin referencia": "gris" };
+const CLAVE_CONTEO: Record<FiltroDia, keyof JornadaDiaConteos> = { ausentes: "ausentes", tarde: "tarde", sobrepasan: "sobrepasan", no_cumplen: "no_cumplen", sin_salida: "sin_salida", sin_entrada: "sin_entrada", incompletas: "incompletas", fuera_jornada: "fuera_jornada", extra: "extra", adelanto: "adelanto", manual: "manual", cambio_turno: "cambio_turno", decidido: "decidido", pendiente_decision: "pendiente_decision" };
+const TONO: Record<string, "rojo" | "ambar" | "azul" | "violeta" | "verde" | "gris"> = { "Ausente": "rojo", "Ingresó tarde": "ambar", "Sobrepasa la jornada": "violeta", "No cumple la jornada": "ambar", "Sin salida": "gris", "Sin entrada": "gris", "Fuera de jornada": "violeta", "Fichada manual": "azul", "Cambio de turno": "azul", "Pendiente de decisión": "ambar", "Cumple": "verde", "Sin referencia": "gris" };
 
 export function ListaDia({ filas, total, conteos, porPagina, estado, hoy, zona, puedeMarcar, tolerancia }: {
   filas: JornadaDiaFila[]; total: number; conteos: JornadaDiaConteos | null; porPagina: number; estado: EstadoJornadas; hoy: string; zona: string; puedeMarcar: boolean; tolerancia: number | null;
@@ -19,6 +20,7 @@ export function ListaDia({ filas, total, conteos, porPagina, estado, hoy, zona, 
   const [sel, setSel] = useState<JornadaDiaFila | null>(null);
   const [elegidos, setElegidos] = useState<Set<string>>(new Set());
   const [fichar, setFichar] = useState<Objetivo[] | null>(null);
+  const [decidir, setDecidir] = useState<Objetivo[] | null>(null);
   const alternar = (id: string) => setElegidos((a) => { const n = new Set(a); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const ausentesVisibles = filas.filter((f) => f.ausente);
   const todosAusentes = ausentesVisibles.length > 0 && ausentesVisibles.every((f) => elegidos.has(f.empleado_id));
@@ -42,6 +44,7 @@ export function ListaDia({ filas, total, conteos, porPagina, estado, hoy, zona, 
           <div className="ml-auto flex flex-wrap items-center gap-2 pb-1">
             <button className="btn btn-secondary btn-sm" disabled={ausentesVisibles.length === 0} onClick={() => setElegidos(todosAusentes ? new Set() : new Set(ausentesVisibles.map((f) => f.empleado_id)))}>{todosAusentes ? "Deseleccionar ausentes" : `Elegir los ${ausentesVisibles.length} ausentes de la página`}</button>
             <button className="btn btn-primary btn-sm" disabled={elegidos.size === 0} onClick={() => setFichar(filas.filter((f) => elegidos.has(f.empleado_id)))}>Marcar presentes ({elegidos.size})</button>
+            <button className="btn btn-primary btn-sm" disabled={elegidos.size === 0} onClick={() => setDecidir(filas.filter((f) => elegidos.has(f.empleado_id)))}>Decidir jornada ({elegidos.size})</button>
           </div>
         )}
       </div>
@@ -52,7 +55,7 @@ export function ListaDia({ filas, total, conteos, porPagina, estado, hoy, zona, 
         <div className="card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="tbl">
-              <thead><tr>{puedeMarcar && <th className="w-8"><span className="sr-only">Elegir</span></th>}<th>Legajo</th><th>Empleado</th><th>Área / Sector / Proceso</th><th>Tipo</th><th>Turno</th><th>Entrada</th><th>Salida</th><th className="text-right">Trabajado</th><th className="text-right">Referencia</th><th className="text-right">Tarde</th><th>Estado</th><th /></tr></thead>
+              <thead><tr>{puedeMarcar && <th className="w-8"><span className="sr-only">Elegir</span></th>}<th>Legajo</th><th>Empleado</th><th>Área / Sector / Proceso</th><th>Tipo</th><th>Turno</th><th>Entrada</th><th>Salida</th><th className="text-right">Trabajado</th><th className="text-right">Referencia</th><th className="text-right">Tarde</th><th>Estado</th><th>Decisión</th><th /></tr></thead>
               <tbody>
                 {filas.map((f) => (
                   <tr key={f.empleado_id}>
@@ -68,6 +71,7 @@ export function ListaDia({ filas, total, conteos, porPagina, estado, hoy, zona, 
                     <td className="text-right tabular-nums">{fmtMin(f.referencia_min)}</td>
                     <td className="text-right tabular-nums">{f.min_tarde > 0 ? `${f.min_tarde} min` : "—"}</td>
                     <td><div className="flex flex-wrap gap-1">{estadosDia(f).map((e) => <Badge key={e} tono={TONO[e] ?? "gris"}>{e}</Badge>)}</div></td>
+                    <td className="text-xs">{f.decidido ? resumenDecision(f) : f.pendiente ? <span style={{ color: "var(--warning)" }}>Sin decidir</span> : <span className="text-muted">—</span>}</td>
                     <td className="whitespace-nowrap"><button className="btn btn-secondary btn-sm" onClick={() => setSel(f)}>Ver detalle</button>{puedeMarcar && f.ausente && <button className="btn btn-primary btn-sm ml-1" onClick={() => setFichar([f])}>Se presentó</button>}</td>
                   </tr>
                 ))}
@@ -85,6 +89,7 @@ export function ListaDia({ filas, total, conteos, porPagina, estado, hoy, zona, 
       )}
       <p className="text-xs text-muted">Referencia = horas de jornada del día (el menor entre el horario del turno y las horas de jornada del empleado; sin turno, sus horas de jornada). «Sobrepasa» y «no cumple» se miden con la tolerancia de fichadas{tolerancia != null ? ` (${tolerancia} min)` : ""}. «Ausente» = tiene turno ese día y no fichó. No se tienen en cuenta feriados.</p>
       {fichar && <ModalFichadaManual objetivos={fichar} fecha={estado.dia} onCerrar={() => { setFichar(null); setElegidos(new Set()); }} onHecho={() => router.refresh()} />}
+      {decidir && <ModalDecidirLote objetivos={decidir} fecha={estado.dia} onCerrar={() => { setDecidir(null); setElegidos(new Set()); }} onHecho={() => router.refresh()} />}
       {sel && <DetalleEmpleado empleado={sel} desde={estado.dia} hasta={estado.dia} modo="semana" zona={zona} puedeMarcar={puedeMarcar} onCerrar={() => { setSel(null); router.refresh(); }} />}
     </>
   );

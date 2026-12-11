@@ -39,6 +39,8 @@ export function TablaPanel({ filas, total, porPagina, estado, hoy, desde, hasta,
                     {f.dias_sin_fichadas > 0 && <Badge tono="ambar">Sin fichadas {f.dias_sin_fichadas} d</Badge>}
                     {f.dias_sin_jornada > 0 && <Badge tono="violeta">Fuera de jornada {f.dias_sin_jornada} d</Badge>}
                     {f.incompletas > 0 && <Badge tono="gris">Incompletas {f.incompletas}</Badge>}
+                    {f.dias_pendientes > 0 && <Badge tono="ambar">Sin decidir {f.dias_pendientes} d</Badge>}
+                    {f.dias_decididos > 0 && <Badge tono="verde" >Decididos {f.dias_decididos} d{f.min_extra_dec > 0 ? ` · extra ${fmtMin(f.min_extra_dec)}` : ""}</Badge>}
                   </div></td>
                   <td><button className="btn btn-secondary btn-sm" onClick={() => setSel(f)}>Ver detalle</button></td>
                 </tr>
