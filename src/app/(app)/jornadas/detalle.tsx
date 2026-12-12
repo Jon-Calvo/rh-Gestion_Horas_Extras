@@ -1,15 +1,16 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Modal } from "@/components/ui/modal";
 import { Badge, Spinner } from "@/components/ui/misc";
 import { createClient } from "@/lib/supabase/client";
 import { mensajeError } from "@/lib/errors";
 import { useRpc } from "@/lib/use-accion";
-import { aInstante, diaSemana, resumenDecision, ejeHorario, fmtMin, geometriaDia, hoyEn, horaLocal, mesesDelAnio, rangoPeriodo, type ModoPeriodo } from "@/lib/jornadas";
+import { diaSemana, resumenDecision, ejeHorario, fmtMin, geometriaDia, hoyEn, horaLocal, mesesDelAnio, rangoPeriodo, rotuloDecision, rotuloFichada, type ModoPeriodo } from "@/lib/jornadas";
 import type { JornadaDia } from "@/lib/types";
 import { BarraDia, EjeHoras, Leyenda } from "./barra";
 import { ModalFichadaManual } from "./fichada-manual";
 import { BadgeDec, PanelDecision } from "./decision";
+import { horaConDia, PanelFichadas } from "./correcciones";
 
 const fmtDia = (f: string) => `${diaSemana(f)} ${f.slice(8, 10)}/${f.slice(5, 7)}`;
 
@@ -26,9 +27,12 @@ export function DetalleEmpleado({ empleado, desde, hasta, modo, zona, puedeMarca
   const [verTodos, setVerTodos] = useState(false);
   const [abierto, setAbierto] = useState<string | null>(null);
 
+  const ultimoRango = useRef("");
   useEffect(() => {
     let vivo = true;
-    setDias(null); setError(null);
+    const clave = `${empleado.empleado_id}|${rango.desde}|${rango.hasta}`;
+    if (ultimoRango.current !== clave) { ultimoRango.current = clave; setDias(null); } // al recargar tras una corrección se conserva lo que está abierto
+    setError(null);
     createClient().rpc("rpc_jornadas_dias", { p_empleado_id: empleado.empleado_id, p_desde: rango.desde, p_hasta: rango.hasta }).then(({ data, error: e }) => {
       if (!vivo) return;
       if (e) setError(mensajeError(e)); else setDias((data ?? []) as JornadaDia[]);
@@ -60,7 +64,7 @@ export function DetalleEmpleado({ empleado, desde, hasta, modo, zona, puedeMarca
             <div className="space-y-1">
               <div className="grid grid-cols-[5.5rem_1fr] sm:grid-cols-[5.5rem_1fr_13rem] gap-x-3"><span /><EjeHoras eje={eje} /><span className="hidden sm:block" /></div>
               {visibles.map((d, i) => (
-                <FilaDia key={d.fecha} d={d} geo={geos[i]} eje={eje} zona={zona} puedeMarcar={puedeMarcar} empleado={empleado} abierto={abierto === d.fecha} onAbrir={() => setAbierto(abierto === d.fecha ? null : d.fecha)} onCambio={() => { setAbierto(null); recargar(); }} />
+                <FilaDia key={d.fecha} d={d} geo={geos[i]} eje={eje} zona={zona} puedeMarcar={puedeMarcar} empleado={empleado} abierto={abierto === d.fecha} onAbrir={() => setAbierto(abierto === d.fecha ? null : d.fecha)} onCambio={() => { recargar(); }} />
               ))}
             </div>
           )}
@@ -75,9 +79,12 @@ function FilaDia({ d, geo, eje, zona, puedeMarcar, empleado, abierto, onAbrir, o
   const empleadoId = empleado.empleado_id;
   const sinFichadas = d.pares.length === 0;
   const [ficharAbierto, setFicharAbierto] = useState(false);
-  const [completar, setCompletar] = useState(false);
+  const [fichadas, setFichadas] = useState(false);
   const { rpc, ocupado } = useRpc();
   const puedeCargar = puedeMarcar && d.fecha <= hoyEn(zona) && (d.planificado_min !== null || !sinFichadas || (d.manuales ?? 0) > 0);
+  const origen = (d.manuales ?? 0) > 0 || (d.ajustadas ?? 0) > 0 ? "MANUAL" as const : "RELOJ" as const;
+  const estDec = (d.dec_n ?? 0) > 0 ? "DECIDIDO" as const : d.pendiente ? "PENDIENTE" as const : "NO_REQUIERE" as const;
+  const hayAnomalia = d.jornada_excesiva === true || d.incompletas > 0 || (d.sin_entrada ?? 0) > 0 || (d.repetidas ?? 0) > 0 || (d.pares_largos ?? 0) > 0 || (d.pares_cortos ?? 0) > 0;
   const quitarManuales = async () => { const r = await rpc("rpc_quitar_fichadas_manuales", { p_empleado_id: empleadoId, p_fecha: d.fecha }, "Fichadas manuales quitadas"); if (r.ok) onCambio(); };
   return (
     <div className="rounded-lg border px-2 py-1.5" style={{ borderColor: "var(--border)" }}>
@@ -85,17 +92,25 @@ function FilaDia({ d, geo, eje, zona, puedeMarcar, empleado, abierto, onAbrir, o
         <div className="text-xs"><div className="font-semibold">{fmtDia(d.fecha)}</div><div className="text-muted">{d.turno_codigo ?? (d.origen === "NINGUNO" ? "sin turno" : "libre")}</div></div>
         <BarraDia geo={geo} eje={eje} />
         <div className="text-xs col-span-2 sm:col-span-1 flex flex-wrap items-center gap-1">
-          {sinFichadas ? (d.planificado_min !== null ? <Badge tono="ambar">Sin fichadas</Badge> : null) : <span className="tabular-nums">{d.pares.map((p) => `${horaLocal(p.e, zona)}${p.em ? "✎" : ""}–${p.s ? `${horaLocal(p.s, zona)}${p.sm ? "✎" : ""}` : "?"}`).join(" · ")}</span>}
+          {sinFichadas ? (d.planificado_min !== null ? <Badge tono="ambar">Sin fichadas</Badge> : null) : <span className="tabular-nums">{d.pares.map((p) => `${horaConDia(p.e, d.fecha, zona)}${p.em ? "✎" : ""}–${p.s ? `${horaConDia(p.s, d.fecha, zona)}${p.sm ? "✎" : ""}` : "?"}`).join(" · ")}</span>}
+        </div>
+      </div>
+      {!sinFichadas && (
+        <div className="mt-1 text-xs flex flex-wrap items-center gap-1" aria-label="Estado del día">
+          <Badge tono={rotuloFichada({ fichada_origen: origen }) === "Manual" ? "azul" : "gris"}>Fichada: {rotuloFichada({ fichada_origen: origen })}</Badge>
+          {(() => { const e = rotuloDecision({ estado_decision: estDec }); return <Badge tono={e === "Pendiente" ? "ambar" : e === "Decidido" ? "verde" : "gris"}>Decisión: {e}</Badge>; })()}
           {d.min_tarde > 0 && <Badge tono="rojo">Tarde {fmtMin(d.min_tarde)}</Badge>}
-          {d.pendiente && <Badge tono="ambar">Pendiente de decisión</Badge>}
           {d.decision?.map((t, i) => <BadgeDec key={i} tipo={t.tipo} />)}
           {d.marca === "TURNO_ADELANTADO" && <Badge tono="azul">Adelantó turno</Badge>}
           {d.marca === "EXTRA" && <Badge tono="violeta">Extra</Badge>}
-          {d.incompletas > 0 && <Badge tono="gris">Sin salida</Badge>}
-          {(d.sin_entrada ?? 0) > 0 && <Badge tono="gris">Sin entrada</Badge>}
-          {(d.manuales ?? 0) > 0 && <Badge tono="azul">Manual ✎</Badge>}
+          {d.incompletas > 0 && <Badge tono="ambar">Sin salida</Badge>}
+          {(d.sin_entrada ?? 0) > 0 && <Badge tono="ambar">Sin entrada</Badge>}
+          {(d.repetidas ?? 0) > 0 && <Badge tono="rojo">Repetida{(d.repetidas ?? 0) > 1 ? `s (${d.repetidas})` : ""}</Badge>}
+          {(d.pares_largos ?? 0) > 0 && <Badge tono="rojo">Entrada y salida muy distantes</Badge>}
+          {(d.pares_cortos ?? 0) > 0 && <Badge tono="violeta">Entrada y salida casi iguales</Badge>}
+          {d.jornada_excesiva && <Badge tono="violeta">Jornada excesiva</Badge>}
         </div>
-      </div>
+      )}
       {!sinFichadas && <div className="mt-1 text-xs text-muted flex flex-wrap gap-x-3">
         <span>En turno {fmtMin(d.min_en_turno)}</span><span>Fuera de turno {fmtMin(d.min_extendido)}</span>
         {d.min_sin_jornada > 0 && <span>Sin jornada {fmtMin(d.min_sin_jornada)}</span>}{d.min_extra_marcado > 0 && <span>Extra {fmtMin(d.min_extra_marcado)}</span>}
@@ -103,42 +118,16 @@ function FilaDia({ d, geo, eje, zona, puedeMarcar, empleado, abierto, onAbrir, o
         {d.observacion && <span>· «{d.observacion}»</span>}
         {puedeMarcar && <button className="underline" style={{ color: "var(--primary)" }} onClick={onAbrir}>{abierto ? "Cerrar" : (d.dec_n ?? 0) > 0 ? "Cambiar decisión" : "Decidir…"}</button>}
       </div>}
-      {puedeCargar && (
+      {(puedeCargar || (hayAnomalia && !sinFichadas) || !sinFichadas) && (
         <div className="mt-1 text-xs flex flex-wrap gap-x-3 gap-y-1">
-          {sinFichadas && <button className="underline" style={{ color: "var(--primary)" }} onClick={() => setFicharAbierto(true)}>Se presentó: cargar fichada manual</button>}
-          {(d.incompletas > 0 || (d.sin_entrada ?? 0) > 0) && <button className="underline" style={{ color: "var(--primary)" }} onClick={() => setCompletar((v) => !v)}>{completar ? "Cerrar" : "Completar entrada/salida faltante"}</button>}
-          {(d.manuales ?? 0) > 0 && <button className="underline" disabled={!!ocupado} style={{ color: "var(--danger)" }} onClick={quitarManuales}>Quitar fichadas manuales del día</button>}
+          {!sinFichadas && <button className="underline" style={{ color: hayAnomalia ? "var(--warning)" : "var(--primary)" }} onClick={() => setFichadas((v) => !v)}>{fichadas ? "Cerrar fichadas" : hayAnomalia ? "Revisar y corregir fichadas" : puedeMarcar ? "Ver / corregir fichadas" : "Ver fichadas"}</button>}
+          {puedeCargar && sinFichadas && <button className="underline" style={{ color: "var(--primary)" }} onClick={() => setFicharAbierto(true)}>Se presentó: cargar fichada manual</button>}
+          {puedeCargar && (d.manuales ?? 0) > 0 && (d.dec_n ?? 0) === 0 && <button className="underline" disabled={!!ocupado} style={{ color: "var(--danger)" }} onClick={quitarManuales}>Quitar fichadas manuales del día</button>}
         </div>
       )}
-      {completar && <FormCompletar d={d} zona={zona} empleadoId={empleadoId} onCambio={() => { setCompletar(false); onCambio(); }} />}
+      {fichadas && <PanelFichadas d={d} empleadoId={empleadoId} zona={zona} puedeMarcar={puedeMarcar} onCambio={onCambio} />}
       {ficharAbierto && <ModalFichadaManual objetivos={[empleado]} fecha={d.fecha} onCerrar={() => setFicharAbierto(false)} onHecho={onCambio} />}
-      {abierto && <PanelDecision d={d} zona={zona} empleadoId={empleadoId} onCambio={onCambio} />}
-    </div>
-  );
-}
-
-/** Completa a mano la entrada o la salida que falta. Una salida anterior a la entrada se toma del día siguiente (turno noche). */
-function FormCompletar({ d, zona, empleadoId, onCambio }: { d: JornadaDia; zona: string; empleadoId: string; onCambio: () => void }) {
-  const { rpc, ocupado } = useRpc();
-  const abierta = d.pares.find((p) => !p.s);
-  const faltaSalida = d.incompletas > 0 && !!abierta;
-  const [hora, setHora] = useState(faltaSalida && d.fin ? horaLocal(d.fin, zona) : d.inicio ? horaLocal(d.inicio, zona) : "07:00");
-  const [obs, setObs] = useState("");
-  const guardar = async () => {
-    const tipo = faltaSalida ? "SALIDA" : "ENTRADA";
-    const base = abierta ? horaLocal(abierta.e, zona) : null;
-    const masUno = tipo === "SALIDA" && base !== null && hora <= base ? 1 : 0;
-    const r = await rpc("rpc_fichada_manual_evento", { p_empleado_id: empleadoId, p_fecha: d.fecha, p_tipo: tipo, p_fecha_hora: aInstante(d.fecha, hora, zona, masUno), p_observacion: obs.trim() || null }, tipo === "SALIDA" ? "Salida cargada" : "Entrada cargada", { refrescar: false });
-    if (r.ok) onCambio();
-  };
-  return (
-    <div className="mt-2 rounded-lg p-3 space-y-2" style={{ background: "var(--surface-2)" }}>
-      <p className="text-xs text-muted">{faltaSalida ? "Falta la salida: indicá a qué hora se fue." : "Falta la entrada: indicá a qué hora ingresó."} Solo afecta a este panel y a sus exportaciones.</p>
-      <div className="grid gap-2 sm:grid-cols-3">
-        <label className="block"><span className="label">{faltaSalida ? "Hora de salida" : "Hora de entrada"}</span><input className="input" type="time" value={hora} onChange={(e) => setHora(e.target.value)} /></label>
-        <label className="block sm:col-span-2"><span className="label">Observación (opcional)</span><input className="input" value={obs} maxLength={200} onChange={(e) => setObs(e.target.value)} /></label>
-      </div>
-      <button className="btn btn-primary btn-sm" disabled={!!ocupado || !hora} onClick={guardar}>Guardar</button>
+      {abierto && <PanelDecision d={d} zona={zona} empleadoId={empleadoId} onCambio={() => { onAbrir(); onCambio(); }} />}
     </div>
   );
 }

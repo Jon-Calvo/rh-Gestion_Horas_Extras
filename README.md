@@ -112,3 +112,11 @@ npm run dev
 
 ## Duodécima tanda — requiere la migración 0012
 Decisiones de jornada por rangos (jornada / extra / sobrepasa / cambio de turno / no computa), decisión masiva con vista previa, franja «Decisión» sobre las barras, filtros nuevos y columnas/hoja nuevas en el Excel. Ver `INSTRUCCIONES_MIGRACION_0012.md`.
+
+## Decimotercera tanda — requiere la migración 0013
+- Panel «Fichadas del día» en el detalle: ver, agregar, corregir, descartar (con motivo) y restaurar fichadas; el reloj nunca se modifica.
+- «Corregir fichadas (N)» para varios empleados con vista previa: completar salida/entrada, descartar repetidas.
+- Lista, detalle y filtros separados en **Fichada** (Reloj/Manual), **Estado de la decisión** (Pendiente/Decidido/No requiere) y **Estado de jornada**.
+- Excel del día con lo fichado y lo decidido por separado, con fechas de entrada y salida.
+- Configuración: máximo de horas por par, minutos de repetida y horas máximas por día.
+- Ver `INSTRUCCIONES_MIGRACION_0013.md`.

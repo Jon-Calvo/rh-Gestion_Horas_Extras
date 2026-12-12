@@ -31,6 +31,8 @@ export interface ConfigGeneral {
   sesion_horas_maximas?: number | null; sesion_cerrar_al_cerrar_navegador?: boolean;
   // Migración 0008.
   empleados_fuera_alcance?: boolean;
+  // Migración 0013.
+  jornada_par_max_horas?: number; fichadas_repetida_minutos?: number; jornada_dia_max_horas?: number;
 }
 export interface ConfigApariencia {
   id: number; nombre_empresa: string | null; logo_url: string | null; logo_url_secundario?: string | null; subtitulo_app?: string | null; nombre_empresa_secundario?: string | null; color_primario: string; color_primario_hover: string;
@@ -106,6 +108,7 @@ export interface JornadaResumen {
   min_en_turno: number; min_extendido: number; min_sin_jornada: number; min_extra_marcado: number;
   min_tarde: number; dias_tarde: number; dias_sin_jornada: number; incompletas: number; tipo_pago: "JORNAL" | "MENSUAL" | null;
   min_jornada_dec: number; min_extra_dec: number; min_sobrepasa_dec: number; min_cambio_dec: number; min_nocomputa_dec: number; dias_decididos: number; dias_pendientes: number;
+  dias_anomalia?: number; dias_manuales?: number;
 }
 export interface JornadaDiaFila {
   empleado_id: string; legajo: string; nombre_completo: string; area_nombre: string | null; sector_nombre: string | null; proceso_nombre: string | null;
@@ -113,10 +116,15 @@ export interface JornadaDiaFila {
   referencia_min: number | null; trabajado_min: number; min_extendido: number; min_tarde: number; primera_entrada: string | null; ultima_salida: string | null;
   incompletas: number; marca: "TURNO_ADELANTADO" | "EXTRA" | null; ausente: boolean; tarde: boolean; sobrepasa: boolean; no_cumple: boolean; sin_salida: boolean; sin_entrada: boolean; fuera_jornada: boolean; manual: boolean; etiquetas: string[]; total_filas: number;
   dec_jornada: number; dec_extra: number; dec_sobrepasa: number; dec_cambio: number; dec_nocomputa: number; decidido: boolean; pendiente: boolean; cambio_turno: boolean; decision: DecisionTramo[] | null;
+  // Migración 0013.
+  fichada_origen?: FichadaOrigen; estado_decision?: EstadoDecision | null; repetida?: boolean; par_largo?: boolean; par_corto?: boolean; jornada_excesiva?: boolean; anomalia?: boolean; ajustadas?: number; ajustes_txt?: string | null;
 }
+export type FichadaOrigen = "RELOJ" | "MANUAL";
+export type EstadoDecision = "PENDIENTE" | "DECIDIDO" | "NO_REQUIERE";
 export interface JornadaDiaConteos {
   con_actividad: number; ausentes: number; tarde: number; sobrepasan: number; no_cumplen: number; sin_salida: number; sin_entrada: number;
   incompletas: number; fuera_jornada: number; extra: number; adelanto: number; manual: number; cambio_turno: number; decidido: number; pendiente_decision: number;
+  reloj?: number; no_requiere?: number; anomalias?: number; repetidas?: number; par_largo?: number; par_corto?: number; jornada_excesiva?: number;
 }
 export type TipoDecision = "JORNADA" | "EXTRA" | "SOBREPASA" | "CAMBIO_TURNO" | "NO_COMPUTA";
 export interface DecisionTramo {
@@ -128,7 +136,16 @@ export interface JornadaDia {
   inicio: string | null; fin: string | null; planificado_min: number | null; marca: "TURNO_ADELANTADO" | "EXTRA" | null; observacion: string | null;
   pares: JornadaPar[]; incompletas: number; min_en_turno: number; min_extendido: number; min_sin_jornada: number; min_extra_marcado: number; min_tarde: number; sin_entrada?: number; manuales?: number;
   dec_n: number; dec_jornada: number; dec_extra: number; dec_sobrepasa: number; dec_cambio: number; dec_nocomputa: number; dec_pendiente: number; decision: DecisionTramo[] | null; pendiente: boolean;
+  repetidas?: number; pares_largos?: number; pares_cortos?: number; jornada_excesiva?: boolean; ajustadas?: number; ajustes_txt?: string | null;
 }
+export type SituacionFichada = "OK" | "SIN_SALIDA" | "SIN_ENTRADA" | "REPETIDA" | "PAR_LARGO" | "PAR_CORTO" | "DESCARTADA";
+export type MotivoAjuste = "TARJETA_OTRA_PERSONA" | "REPETIDA" | "ERROR_DE_FICHADA" | "OLVIDO_DE_FICHAR" | "OTRO";
+export interface FichadaDia {
+  origen: FichadaOrigen; fecha_hora: string; fecha_hora_original: string; tipo: "ENTRADA" | "SALIDA"; tipo_original: "ENTRADA" | "SALIDA"; manual_id: string | null;
+  ajuste: "DESCARTADA" | "CORREGIDA" | null; motivo: MotivoAjuste | null; observacion: string | null; usuario: string | null; creado: string | null; estado: SituacionFichada; par_con: string | null;
+}
+export type AccionCorreccion = "COMPLETAR_SALIDA" | "COMPLETAR_ENTRADA" | "DESCARTAR_REPETIDAS";
+export interface CorreccionPrevia { empleado_id: string; legajo: string; nombre_completo: string; aplicable: boolean; motivo: string | null; anomalia: string | null; detalle: string | null }
 export interface ImportacionFichadas {
   id: string; archivo: string; periodo_desde: string; periodo_hasta: string; eventos_total: number; eventos_nuevos: number; eventos_actuales: number;
   usuario_nombre: string | null; created_at: string; conciliaciones_periodo: number;

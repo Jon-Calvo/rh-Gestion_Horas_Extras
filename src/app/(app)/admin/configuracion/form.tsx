@@ -31,6 +31,8 @@ export function ConfiguracionForm({ general, apariencia }: { general: R | null; 
         sesion_horas_maximas: g.sesion_horas_maximas === "" || g.sesion_horas_maximas == null ? null : Number(g.sesion_horas_maximas),
         sesion_cerrar_al_cerrar_navegador: g.sesion_cerrar_al_cerrar_navegador !== false,
       } : {}),
+      // Migración 0013 (Jornadas: control de fichadas).
+      ...("jornada_par_max_horas" in g ? { jornada_par_max_horas: Number(g.jornada_par_max_horas ?? 16), fichadas_repetida_minutos: Number(g.fichadas_repetida_minutos ?? 5), jornada_dia_max_horas: Number(g.jornada_dia_max_horas ?? 14) } : {}),
       // Migración 0008.
       ...("empleados_fuera_alcance" in g ? { empleados_fuera_alcance: !!g.empleados_fuera_alcance } : {}),
     }).eq("id", 1);
@@ -66,6 +68,13 @@ export function ConfiguracionForm({ general, apariencia }: { general: R | null; 
               {[[0, "Sin redondeo (minuto exacto)"], [5, "5 minutos"], [10, "10 minutos"], [15, "15 minutos"], [30, "30 minutos"], [60, "1 hora"]].map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></Campo>
           </div>
         ) : <p className="text-sm text-muted">El límite de horas, el paso de minutos y la conciliación se habilitan al aplicar la migración 0005 en Supabase.</p>}
+        {"jornada_par_max_horas" in g ? (
+          <div className="grid sm:grid-cols-3 gap-4 pt-2 border-t">
+            <Campo etiqueta="Jornadas: máximo de horas entre una entrada y su salida" ayuda="Un par más largo se trata como una entrada sin salida y una salida sin entrada (4 a 48; por defecto 16)."><input className="input" type="number" min={4} max={48} value={g.jornada_par_max_horas ?? 16} onChange={(e) => setG({ ...g, jornada_par_max_horas: e.target.value })} /></Campo>
+            <Campo etiqueta="Jornadas: minutos para considerar una fichada repetida" ayuda="Dos fichadas del mismo tipo seguidas a esta cantidad de minutos o menos se marcan como repetidas (1 a 30; por defecto 5). Nada se descarta solo."><input className="input" type="number" min={1} max={30} value={g.fichadas_repetida_minutos ?? 5} onChange={(e) => setG({ ...g, fichadas_repetida_minutos: e.target.value })} /></Campo>
+            <Campo etiqueta="Jornadas: horas máximas razonables por día" ayuda="Más horas fichadas en un día se marcan como «jornada excesiva» (aviso; 8 a 24; por defecto 14)."><input className="input" type="number" min={8} max={24} value={g.jornada_dia_max_horas ?? 14} onChange={(e) => setG({ ...g, jornada_dia_max_horas: e.target.value })} /></Campo>
+          </div>
+        ) : null}
         {"sesion_horas_maximas" in g ? (
           <div className="grid sm:grid-cols-2 gap-4 pt-2 border-t">
             <Campo etiqueta="Duración máxima de la sesión (horas)" ayuda="Pasado este tiempo desde el ingreso, hay que volver a iniciar sesión. De 1 a 720; vacío = sin límite. Se aplica a los próximos ingresos."><input className="input" type="number" min={1} max={720} placeholder="Ej.: 12" value={g.sesion_horas_maximas ?? ""} onChange={(e) => setG({ ...g, sesion_horas_maximas: e.target.value })} /></Campo>

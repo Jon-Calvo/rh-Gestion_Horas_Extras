@@ -120,9 +120,14 @@ export function horaLocal(iso: string, tz: string): string {
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type VistaJornadas = "periodo" | "dia";
-export type FiltroDia = "ausentes" | "tarde" | "sobrepasan" | "no_cumplen" | "sin_salida" | "sin_entrada" | "incompletas" | "fuera_jornada" | "extra" | "adelanto" | "manual" | "cambio_turno" | "decidido" | "pendiente_decision";
+export type FiltroDia = "ausentes" | "tarde" | "sobrepasan" | "no_cumplen" | "sin_salida" | "sin_entrada" | "incompletas" | "fuera_jornada" | "extra" | "adelanto" | "manual" | "cambio_turno" | "decidido" | "pendiente_decision"
+  | "reloj" | "no_requiere" | "anomalias" | "repetidas" | "par_largo" | "par_corto" | "jornada_excesiva";
 export type TipoPago = "JORNAL" | "MENSUAL";
-export const FILTROS_DIA: FiltroDia[] = ["ausentes", "tarde", "sobrepasan", "no_cumplen", "sin_salida", "sin_entrada", "incompletas", "fuera_jornada", "extra", "adelanto", "manual", "pendiente_decision", "decidido", "cambio_turno"];
+/** Los filtros se agrupan en tres conceptos que no se mezclan: cómo se fichó, cómo está la decisión y cómo estuvo la jornada. */
+export const FILTROS_FICHADA: FiltroDia[] = ["reloj", "manual"];
+export const FILTROS_DECISION: FiltroDia[] = ["pendiente_decision", "decidido", "no_requiere", "cambio_turno"];
+export const FILTROS_JORNADA: FiltroDia[] = ["ausentes", "tarde", "sobrepasan", "no_cumplen", "sin_salida", "sin_entrada", "incompletas", "fuera_jornada", "extra", "adelanto", "anomalias", "repetidas", "par_largo", "par_corto", "jornada_excesiva"];
+export const FILTROS_DIA: FiltroDia[] = [...FILTROS_FICHADA, ...FILTROS_DECISION, ...FILTROS_JORNADA];
 export interface EstadoJornadas {
   vista: VistaJornadas; modo: ModoPeriodo; fecha: string; dia: string; filtros: FiltroDia[]; todos: boolean; tipo: TipoPago | null;
   area: string | null; sector: string | null; proceso: string | null; q: string; pag: number;
@@ -209,16 +214,21 @@ export function resumenDecision(f: { dec_jornada: number; dec_extra: number; dec
 
 export const ROTULO_FILTRO: Record<FiltroDia, string> = {
   ausentes: "Ausentes", tarde: "Ingresaron tarde", sobrepasan: "Sobrepasan la jornada", no_cumplen: "No cumplen la jornada", sin_salida: "Sin salida", sin_entrada: "Sin entrada",
-  incompletas: "Incompletas (sin entrada o sin salida)", fuera_jornada: "Fuera de jornada", extra: "Con extra", adelanto: "Turno adelantado", manual: "Con fichada manual",
-  cambio_turno: "Cambio de turno", decidido: "Con decisión tomada", pendiente_decision: "Pendientes de decisión",
+  incompletas: "Incompletas (sin entrada o sin salida)", fuera_jornada: "Fuera de jornada", extra: "Con extra", adelanto: "Turno adelantado", manual: "Fichada manual", reloj: "Fichada del reloj",
+  cambio_turno: "Cambio de turno decidido", decidido: "Decidido", pendiente_decision: "Pendiente", no_requiere: "No requiere decisión",
+  anomalias: "Con anomalías de fichada", repetidas: "Fichadas repetidas", par_largo: "Entrada y salida muy distantes", par_corto: "Entrada y salida casi iguales", jornada_excesiva: "Jornada excesiva",
 };
+export const ROTULO_GRUPO = { fichada: "Fichada", decision: "Estado de la decisión", jornada: "Estado de jornada" } as const;
 export const ROTULO_TIPO: Record<string, string> = { JORNAL: "Jornal", MENSUAL: "Mensual" };
 /** Fichas del RPC: vacío = todos los que tuvieron actividad ese día. */
 export const tokensRpc = (f: FiltroDia[]): string[] | null => (f.length ? f.map((x) => x.toUpperCase()) : null);
 export const rotuloFiltros = (f: FiltroDia[], todos: boolean): string => (f.length ? f.map((x) => ROTULO_FILTRO[x]).join(todos ? " y " : " o ") : "Todos los que tuvieron actividad");
 
-/** Estado principal de una fila del día para mostrar/exportar (una persona puede tener varios: tarde + sobrepasa). */
-export function estadosDia(f: { ausente: boolean; tarde: boolean; sobrepasa: boolean; no_cumple: boolean; incompletas: number; referencia_min: number | null; sin_salida?: boolean; sin_entrada?: boolean; fuera_jornada?: boolean; manual?: boolean; pendiente?: boolean; decidido?: boolean; cambio_turno?: boolean }): string[] {
+type FilaEstado = { ausente: boolean; tarde: boolean; sobrepasa: boolean; no_cumple: boolean; incompletas: number; referencia_min: number | null; sin_salida?: boolean; sin_entrada?: boolean; fuera_jornada?: boolean;
+  repetida?: boolean; par_largo?: boolean; par_corto?: boolean; jornada_excesiva?: boolean; manual?: boolean; fichada_origen?: "RELOJ" | "MANUAL"; pendiente?: boolean; decidido?: boolean; estado_decision?: "PENDIENTE" | "DECIDIDO" | "NO_REQUIERE" | null };
+
+/** «Estado de jornada»: cómo estuvo el día (una persona puede tener varios: tarde + sobrepasa). No incluye cómo se fichó ni la decisión. */
+export function estadosDia(f: FilaEstado): string[] {
   const r: string[] = [];
   if (f.ausente) r.push("Ausente");
   if (f.tarde) r.push("Ingresó tarde");
@@ -227,11 +237,31 @@ export function estadosDia(f: { ausente: boolean; tarde: boolean; sobrepasa: boo
   if (f.sin_salida ?? f.incompletas > 0) r.push("Sin salida");
   if (f.sin_entrada) r.push("Sin entrada");
   if (f.fuera_jornada) r.push("Fuera de jornada");
-  if (f.cambio_turno) r.push("Cambio de turno");
-  if (f.pendiente) r.push("Pendiente de decisión");
+  if (f.repetida) r.push("Fichada repetida");
+  if (f.par_largo) r.push("Entrada y salida muy distantes");
+  if (f.par_corto) r.push("Entrada y salida casi iguales");
+  if (f.jornada_excesiva) r.push("Jornada excesiva");
   if (r.length === 0) r.push(f.referencia_min === null ? "Sin referencia" : "Cumple");
-  if (f.manual) r.push("Fichada manual");
   return r;
+}
+
+/** «Fichada»: Reloj si todo lo que cuenta salió del reloj; Manual si se cargó o corrigió algo a mano. */
+export const rotuloFichada = (f: { fichada_origen?: "RELOJ" | "MANUAL" | null; manual?: boolean; ausente?: boolean }): "Reloj" | "Manual" | "—" =>
+  f.ausente && !f.manual ? "—" : (f.fichada_origen ?? (f.manual ? "MANUAL" : "RELOJ")) === "MANUAL" ? "Manual" : "Reloj";
+
+/** «Estado de la decisión»: Pendiente / Decidido / No requiere (el día cumplió dentro de su turno). */
+export function rotuloDecision(f: { estado_decision?: "PENDIENTE" | "DECIDIDO" | "NO_REQUIERE" | null; decidido?: boolean; pendiente?: boolean }): "Pendiente" | "Decidido" | "No requiere" | "—" {
+  const e = f.estado_decision ?? (f.decidido ? "DECIDIDO" : f.pendiente ? "PENDIENTE" : null);
+  return e === "DECIDIDO" ? "Decidido" : e === "PENDIENTE" ? "Pendiente" : e === "NO_REQUIERE" ? "No requiere" : "—";
+}
+
+/** Fecha local aaaa-mm-dd de un instante, en la zona dada. */
+export const fechaIsoLocal = (iso: string, tz: string): string => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
+
+/** Fecha local dd/mm/aaaa de un instante, en la zona dada. */
+export function fechaLocal(iso: string, tz: string): string {
+  const p = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
+  return `${p.slice(8, 10)}/${p.slice(5, 7)}/${p.slice(0, 4)}`;
 }
 
 /** Minutos → horas decimales con 2 decimales (para analizar en Excel). */
